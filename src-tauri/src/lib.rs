@@ -47,6 +47,11 @@ pub fn run() {
                 }
                 None => eprintln!("no free port in 47821-47830; hooks disabled"),
             }
+            if hook_rx.is_some() {
+                if let Some(r) = hooks_ops::on_startup(&db) {
+                    eprintln!("auto hook install: {r:?}");
+                }
+            }
             let ingestor = Arc::new(Mutex::new(ingest::Ingestor::new(db)));
             if let Some(mut rx) = hook_rx.take() {
                 let ing = ingestor.clone();
@@ -100,8 +105,21 @@ pub fn run() {
             commands::get_debug_snapshot,
             commands::hooks_status,
             commands::hooks_preview,
-            commands::hooks_apply
+            commands::hooks_apply,
+            commands::hooks_set_auto
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // Own short-lived connection: never wait on the shared ingestor mutex here.
+                eprintln!("exit: checking auto hook removal");
+                let path = app.path().app_data_dir().ok().map(|d| d.join("ajan-ofisi.db"));
+                if let Some(db) = path.and_then(|p| db::Db::open(&p).ok()) {
+                    if let Some(r) = hooks_ops::on_exit(&db) {
+                        eprintln!("auto hook removal: {r:?}");
+                    }
+                }
+            }
+        });
 }

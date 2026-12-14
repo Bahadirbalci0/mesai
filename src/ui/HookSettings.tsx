@@ -10,6 +10,7 @@ type HookStatus = {
   installedOtherPort: number;
   tokenEnvOk: boolean;
   lastHookEventAt?: number;
+  auto: boolean;
   error?: string;
 };
 
@@ -90,6 +91,20 @@ export function HookSettings({ onClose }: { onClose: () => void }) {
         <p className="warn">⚠ Hook'lar farklı bir porta kurulu. Yeniden kurarak güncelle.</p>
       )}
       {status?.error && <p className="warn">⚠ {status.error}</p>}
+      {status && (
+        <label className="row" title="Windows'ta kapalı porta bağlantı ~2 sn sürdüğü için önerilir">
+          <input
+            type="checkbox"
+            checked={status.auto}
+            onChange={(e) =>
+              invoke("hooks_set_auto", { on: e.target.checked }).then(load, (err) =>
+                setMsg(String(err)),
+              )
+            }
+          />
+          Uygulama kapanınca hook'ları kaldır, açılınca yeniden kur (Claude Code yavaşlamasın)
+        </label>
+      )}
       <div className="row">
         <button onClick={() => showPreview(true)}>Hook'ları kur…</button>
         <button onClick={() => showPreview(false)}>Hook'ları kaldır…</button>

@@ -13,6 +13,8 @@ fn main() {
         "preview-uninstall" => hooks_ops::preview(&db, false).map(|p| p.diff),
         "install" => hooks_ops::apply(&db, true),
         "uninstall" => hooks_ops::apply(&db, false),
+        "auto-on" => hooks_ops::set_auto(&db, true).map(|_| "otomatik: açık".into()),
+        "auto-off" => hooks_ops::set_auto(&db, false).map(|_| "otomatik: kapalı".into()),
         "recent" => db.recent_events(8).map_err(|e| e.to_string()).map(|evs| {
             evs.iter()
                 .map(|e| {

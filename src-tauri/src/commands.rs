@@ -66,3 +66,9 @@ pub fn hooks_apply(state: tauri::State<'_, AppState>, install: bool) -> Result<S
     let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
     crate::hooks_ops::apply(&ing.db, install)
 }
+
+#[tauri::command]
+pub fn hooks_set_auto(state: tauri::State<'_, AppState>, on: bool) -> Result<(), String> {
+    let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
+    crate::hooks_ops::set_auto(&ing.db, on)
+}

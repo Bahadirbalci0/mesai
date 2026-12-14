@@ -89,6 +89,7 @@ pub struct HookStatus {
     pub installed_other_port: usize,
     pub token_env_ok: bool,
     pub last_hook_event_at: Option<i64>,
+    pub auto: bool,
     pub error: Option<String>,
 }
 
@@ -120,6 +121,7 @@ pub fn status(db: &Db) -> HookStatus {
             })
             .ok()
             .flatten(),
+        auto: auto_enabled(db),
         error,
     }
 }
@@ -142,10 +144,16 @@ pub fn apply(db: &Db, install: bool) -> Result<String, String> {
         None
     };
     if install {
-        set_user_env_token(&ensure_token(db))?;
+        let token = ensure_token(db);
+        if user_env_token().as_deref() != Some(token.as_str()) {
+            set_user_env_token(&token)?;
+        }
     }
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
     let backup = hi::apply(&path, port, &stamp)?;
+    if let Some(dir) = path.parent() {
+        prune_backups(dir, BACKUPS_KEPT);
+    }
     let b = backup
         .map(|b| format!(" Yedek: {}", b.display()))
         .unwrap_or_default();
@@ -154,4 +162,89 @@ pub fn apply(db: &Db, install: bool) -> Result<String, String> {
     } else {
         format!("Hook'lar kaldırıldı.{b}")
     })
+}
+
+/// User opted in (once, explicitly) to "remove hooks when the app closes, re-add on start".
+/// Reason: on this Windows a connect to a closed loopback port takes ~2 s, so hooks left
+/// behind while the app is closed would slow every Claude Code tool call.
+pub const AUTO_KEY: &str = "auto_hooks";
+pub const BACKUPS_KEPT: usize = 5;
+
+pub fn auto_enabled(db: &Db) -> bool {
+    db.get_setting(AUTO_KEY).as_deref() == Some("1")
+}
+
+pub fn set_auto(db: &Db, on: bool) -> Result<(), String> {
+    db.set_setting(AUTO_KEY, if on { "1" } else { "0" })
+        .map_err(|e| e.to_string())
+}
+
+/// Called after the hook server has bound its port.
+pub fn on_startup(db: &Db) -> Option<Result<String, String>> {
+    auto_enabled(db).then(|| apply(db, true))
+}
+
+/// Called when the app exits normally.
+pub fn on_exit(db: &Db) -> Option<Result<String, String>> {
+    auto_enabled(db).then(|| apply(db, false))
+}
+
+/// Keep only the newest `keep` of our own `settings.json.ajan-ofisi-yedek-*` backups.
+pub fn prune_backups(dir: &std::path::Path, keep: usize) -> usize {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut ours: Vec<PathBuf> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("settings.json.ajan-ofisi-yedek-"))
+        })
+        .collect();
+    ours.sort(); // timestamp suffix sorts chronologically
+    let n = ours.len().saturating_sub(keep);
+    for p in ours.iter().take(n) {
+        let _ = std::fs::remove_file(p);
+    }
+    n
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prune_keeps_newest_and_ignores_other_files() {
+        let d = tempfile::tempdir().unwrap();
+        for i in 0..8 {
+            std::fs::write(
+                d.path()
+                    .join(format!("settings.json.ajan-ofisi-yedek-2026121{i}-000000")),
+                "x",
+            )
+            .unwrap();
+        }
+        std::fs::write(d.path().join("settings.json"), "{}").unwrap();
+        std::fs::write(d.path().join("settings.json.bak"), "{}").unwrap();
+        assert_eq!(prune_backups(d.path(), 5), 3);
+        let mut left: Vec<String> = std::fs::read_dir(d.path())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into())
+            .collect();
+        left.sort();
+        assert_eq!(left.len(), 7);
+        assert!(left.contains(&"settings.json.ajan-ofisi-yedek-20261217-000000".to_string()));
+        assert!(!left.contains(&"settings.json.ajan-ofisi-yedek-20261210-000000".to_string()));
+    }
+
+    #[test]
+    fn auto_flag_roundtrip() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(!auto_enabled(&db));
+        set_auto(&db, true).unwrap();
+        assert!(auto_enabled(&db));
+    }
 }
