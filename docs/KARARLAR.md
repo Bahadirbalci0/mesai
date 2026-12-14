@@ -40,3 +40,7 @@
 - **Faz 6 — Yerleşim:** Subagent'lar patronun masa karosunun önündeki (izleyiciye yakın) boş karolara diziliyor ki masa onları örtmesin. Etiketler çakışırsa açgözlü yığınlama ile bir kat yukarı çıkıyor; balon etiketin üstünde.
 - **Faz 6 — Çizgi zamanlaması:** Hover/solma süresi sim saatiyle değil gerçek zamanla (`performance.now`) ölçülüyor; replay freeze modunda da çalışıyor.
 - **Faz 6 — Rapor metni:** SubagentStop'taki `last_assistant_message` (varsa) 240 karaktere kısaltılıp kağıda yazılıyor; alan yoksa "Özet yok".
+- **Faz 7 — Rapor tek fonksiyon:** Panel, oda panosu ve `hooks-cli usage` aynı `usage::report` fonksiyonunu kullanıyor; böylece data-qa'nın JSONL karşılaştırması panelin gösterdiğini birebir doğruluyor. Gün/saat yerel saat; "7 gün" bugün dahil 7 takvim günü.
+- **Faz 7 — Bağlam doluluğu:** Son ana-zincir (`agent_id` boş) assistant mesajının `input + cache_read + cache_create` / model penceresi. Pencere tablosu `ctx_windows` (JSON, tam ad veya önek), bilinmeyen model 200k. Sıkıştırma bittikten sonra daha yeni bir mesaj gelene kadar kutu boş gösteriliyor. 5 sn'de bir yoklanıyor.
+- **Faz 7 — Grafik renkleri:** Projeler için 4 kategorik renk (gök mavisi, turuncu, pembe, koyu yeşil; koyu yüzeyde doğrulandı) sabit sırayla, kalanlar gri "Diğer". Isı haritası tek renk (gök mavisi) opaklık basamakları.
+- **Faz 7 — Maliyet:** Varsayılan kapalı ve fiyat tablosu boş (`cost_enabled`, `cost_prices`: model → milyon token başına USD). Tablo boşsa panel "—" gösteriyor.

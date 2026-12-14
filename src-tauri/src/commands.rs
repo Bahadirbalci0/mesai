@@ -156,10 +156,37 @@ pub fn room_detail(
     })
 }
 
-/// UI preferences shared by both windows (only `ui_*` and `notify_*` keys).
+/// Token & usage panel (§8) over the last `days` local days (1, 7 or 30).
+#[tauri::command]
+pub fn usage_report(
+    state: tauri::State<'_, AppState>,
+    days: usize,
+) -> Result<crate::usage::UsageReport, String> {
+    let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
+    crate::usage::report(&ing.db, days, chrono::Utc::now().timestamp_millis())
+        .map_err(|e| e.to_string())
+}
+
+/// Context bin fill (§5.7.6) for the given sessions.
+#[tauri::command]
+pub fn context_fill(
+    state: tauri::State<'_, AppState>,
+    session_ids: Vec<String>,
+) -> Result<Vec<crate::usage::ContextFill>, String> {
+    let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
+    crate::usage::context_fill(&ing.db, &session_ids).map_err(|e| e.to_string())
+}
+
+fn pref_key_ok(key: &str) -> bool {
+    ["ui_", "notify_", "ctx_", "cost_"]
+        .iter()
+        .any(|p| key.starts_with(p))
+}
+
+/// UI preferences shared by both windows (`ui_*`, `notify_*`, `ctx_*`, `cost_*` keys).
 #[tauri::command]
 pub fn pref_get(state: tauri::State<'_, AppState>, key: String) -> Result<Option<String>, String> {
-    if !(key.starts_with("ui_") || key.starts_with("notify_")) {
+    if !pref_key_ok(&key) {
         return Err("izin verilmeyen anahtar".into());
     }
     let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
@@ -172,7 +199,7 @@ pub fn pref_set(
     key: String,
     value: String,
 ) -> Result<(), String> {
-    if !(key.starts_with("ui_") || key.starts_with("notify_")) {
+    if !pref_key_ok(&key) {
         return Err("izin verilmeyen anahtar".into());
     }
     let ing = state.ingestor.lock().map_err(|e| e.to_string())?;

@@ -9,7 +9,7 @@
 | 4 | tamamlandı ✅ | A* yol bulma, durum makinesi, istasyon eşlemesi + son-kategori kuyruğu, oturum renkleri, 4 yönlü kapsül karakterler |
 | 5 | tamamlandı ✅ | pixel font + balonlar, detay panelleri, onay alarmı/bildirim/durum çubuğu/vinyet, Seni bekleyenler, tepsi, mini pencere + Ctrl+Alt+O, takılı ajan + hayalet oturum |
 | 6 | tamamlandı ✅ | subagent karakterleri (küçük sprite, agent_type etiketi), olay yönlendirme, rapor kağıdı, iç içe hiyerarşi, hover'da patron–çalışan çizgileri, Ekip bölümü |
-| 7 | başlamadı | |
+| 7 | tamamlandı ✅ | kullanım raporu (gün/7/30, proje yığılmış çubuk, proje tablosu, ısı haritası, modeller), odadaki token panosu, bağlam çöp kutusu, opsiyonel maliyet tahmini |
 | 8 | başlamadı | |
 | 9 | başlamadı | |
 | 10 | başlamadı | |
@@ -68,7 +68,16 @@
 - Gerçek uygulama: ev3d çalışma klasörüyle Claude Code biçiminde SessionStart → 3×SubagentStart → subagent PreToolUse → SubagentStop (`last_assistant_message` ile) → Stop → SessionEnd gönderildi; hepsi 200 döndü ve doğru normalize edildi. Ana pencere kullanıcı tarafından simge durumundaydı ve mini pencere ajan-ofisi odasını gösteriyordu; kullanıcının pencerelerine dokunmamak için ev3d odasının görüntüsü yalnızca replay e2e'de kontrol edildi. Gerçek bir `visual-qa` çağrısı (komut satırı `claude` girişinin süresi dolduğu için) bir sonraki gerçek kullanımda gözle doğrulanmalı.
 - Testler: 49 Vitest, 11 Playwright, 46 Rust.
 
+## Faz 7 kabul kontrolü
+- ✅ **data-qa: fark %0.** Ajan, uygulamanın kodunu ve veritabanını kullanmadan 21 JSONL dosyasından (subagent dosyaları dahil, `message.id` ile tekilleştirilmiş 4.143 mesaj) kendi betiğiyle hesapladı ve `hooks-cli usage 1/7/30` çıktısıyla (panelin kullandığı aynı `usage::report`) karşılaştırdı: bugün/7/30 gün toplamları, her projenin 4 token türü, mesaj/oturum/alt ajan sayıları, günlük diziler, ısı haritası toplamı ve hücreleri, model toplamları birebir aynı (2026-12-14 23:38). Kontrol sırasında yazılan 1+4 mesaj zaman damgasıyla ayrıştırıldı (hata değil).
+- data-qa önerisiyle: tekrarlanan `message.id`'de zaman damgası artık dosya okuma sırasından bağımsız olarak en erken olan (ısı haritası/gün sınırında deterministik).
+- ✅ Bağlam çöp kutusu (replay `context.jsonl`): son ana-zincir mesajına göre %63 → seviye 3, %88 → taşma + titreme (4 fps zamanlayıcı, kare döngüsü değil), PreCompact'ta karakter kutuya basıyor, PostCompact'ta kutu boş; fareyle "Bağlam: yaklaşık %63 (126k / 200k)" (e2e).
+- ✅ Odadaki pano bugünkü tokenı kısaltılmış gösteriyor ("1.2M"); kullanım paneli: toplam kartları, 4 renkli seri + "Diğer", proje tablosu, ısı haritası, çubuk üzerinde ipucu (e2e). Kategorik palet doğrulayıcıdan geçti (koyu yüzey, CVD ΔE ≥ 8).
+- Gerçek uygulama: ana pencere tepside/gizliydi, kullanıcının pencerelerine dokunulmadı; panelin gerçek verideki değerleri data-qa ile doğrulandı.
+- Testler: 51 Vitest, 14 Playwright, 49 Rust.
+
 ## Açık sorunlar
+- "En çok kullanılan araçlar" olay tablosundan geliyor; geri doldurma olayları yalnızca son 24 saat için yazıyor, bu yüzden 7/30 günlük araç listesi uygulamanın açık olduğu zamanlarla sınırlı (token sayıları tam).
 - Faz 6 test olayları veritabanına `kabul-faz6-0001` adlı sahte bir oturum ekledi (ev3d odası, kapatıldı).
 - Faz 5 test olayları veritabanına `kabul-faz5-0001` adlı sahte bir oturum ekledi (kapatıldı, ajan-ofisi odası). Diğer test kayıtlarıyla birlikte temizlenebilir.
 - Faz 4 test olayları veritabanına `kabul-faz4-0001` adlı sahte bir oturum ekledi (ajan-ofisi odası). Zararsız; `lat`/`hooktest` ile birlikte temizlenebilir.

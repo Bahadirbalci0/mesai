@@ -1,0 +1,10 @@
+{"t": 0, "kind": "session_start", "sessionId": "s-ctx", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}
+{"t": 0.5, "kind": "session_start", "sessionId": "s-ctx2", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}
+{"t": 1, "kind": "prompt", "sessionId": "s-ctx", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "text": "x"}
+{"t": 2, "kind": "context", "sessionId": "s-ctx", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "used": 126000, "window": 200000}
+{"t": 2, "kind": "context", "sessionId": "s-ctx2", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "used": 30000, "window": 200000}
+{"t": 2, "kind": "room_tokens", "sessionId": "s-ctx", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "total": 1234567}
+{"t": 10, "kind": "context", "sessionId": "s-ctx", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "used": 176000, "window": 200000}
+{"t": 20, "kind": "compact_start", "sessionId": "s-ctx", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}
+{"t": 26, "kind": "compact_end", "sessionId": "s-ctx", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}
+{"t": 40, "kind": "context", "sessionId": "s-ctx", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "used": 22000, "window": 200000}

@@ -1,7 +1,8 @@
 //! Developer CLI: inspect / preview / apply the hook installation using the app's DB
 //! (port + token). Usage: hooks-cli status|preview-install|preview-uninstall|install|uninstall
+//! |recent|usage <days>  (usage: the same JSON the usage panel shows)
 
-use ajan_ofisi_lib::{db::Db, hooks_ops};
+use ajan_ofisi_lib::{db::Db, hooks_ops, usage};
 
 fn main() {
     let cmd = std::env::args().nth(1).unwrap_or_else(|| "status".into());
@@ -29,6 +30,15 @@ fn main() {
                 .collect::<Vec<_>>()
                 .join("\n")
         }),
+        "usage" => {
+            let days = std::env::args()
+                .nth(2)
+                .and_then(|d| d.parse().ok())
+                .unwrap_or(7);
+            usage::report(&db, days, chrono::Utc::now().timestamp_millis())
+                .map(|r| serde_json::to_string_pretty(&r).unwrap())
+                .map_err(|e| e.to_string())
+        }
         _ => Err(format!("bilinmeyen komut: {cmd}")),
     };
     match res {

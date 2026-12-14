@@ -308,3 +308,75 @@ canvas {
   background: rgba(24, 20, 37, 0.85);
   padding: 2px 6px;
 }
+
+/* ---- Faz 7: usage panel, tooltip ---- */
+.usage {
+  width: min(560px, 55vw);
+}
+.usage .range {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+.usage .range button,
+.usage h2 button {
+  background: #262b44;
+  color: #e8e8f0;
+  border: 1px solid #3a4466;
+  padding: 3px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+.usage .range button.on {
+  background: #3a4466;
+}
+.tiles {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #3a4466;
+  padding: 6px 10px;
+  min-width: 110px;
+}
+.tile b {
+  font-size: 20px;
+}
+.chart .axis {
+  fill: #8b9bb4;
+  font-size: 10px;
+}
+.chart .tip,
+.scene-tip {
+  position: absolute;
+  pointer-events: none;
+  background: #0f0d18;
+  border: 1px solid #3a4466;
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  z-index: 20;
+}
+.legend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+.settings textarea {
+  width: 100%;
+  background: #0f0d18;
+  color: #e8e8f0;
+  border: 1px solid #3a4466;
+}

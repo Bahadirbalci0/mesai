@@ -3,6 +3,7 @@ import { Application, Container, Graphics } from "pixi.js";
 import { buildingSize, LOBBY_H, layoutBuilding, type PlacedRoom, type RoomInfo } from "./building";
 import { type Camera, fit, pan, zoomAt } from "./camera";
 import { drawCharacter, frameAt, lookFor } from "./characterArt";
+import { formatTokens } from "../format";
 import { ambientTint, roomLightsOn } from "./daynight";
 import { footprintDepth, toScreen, toTile, WALL_TILES, TILE_H } from "./iso";
 import { C, hashColor } from "./palette";
@@ -10,6 +11,8 @@ import { ellipsize, measure } from "./pixelFont";
 import {
   drawAgentLabel,
   drawBalloon,
+  drawBin,
+  drawTokenBoard,
   drawPaper,
   drawBuildingFloor,
   drawRoomAlarm,
@@ -19,6 +22,7 @@ import {
   roomPlate,
 } from "./placeholders";
 import { ROOM_H, ROOM_W, STATIONS } from "./room";
+import { binTile } from "./sim";
 import type { CharacterSim } from "./sim";
 
 export type SceneRoom = RoomInfo & { activeSessions: number };
@@ -63,6 +67,14 @@ export class OfficeScene {
   private linesDrawn = "";
   private linesKey = "";
   private labelLevel = new Map<string, number>();
+  /** Context fill per session (§5.7.6) and today's tokens per room (§8 wall board). */
+  private context = new Map<string, { used: number; window: number; ts: number }>();
+  private roomTokens = new Map<string, number>();
+  private bins = new Map<string, { g: Graphics; drawn: string; sessionId: string }>();
+  private boards = new Map<string, { g: Graphics; drawn: string }>();
+  private jitterTimer = 0;
+  /** Tooltip for things under the mouse that are not characters (bin). */
+  onTooltip: ((text: string | null, x: number, y: number) => void) | null = null;
   /** 0 = every animation frame; otherwise a frame budget in ms (mini window: 66 ≈ 15 fps). */
   frameMs = 0;
   onSelect: ((sel: Selection) => void) | null = null;
@@ -130,6 +142,8 @@ export class OfficeScene {
     this.alarms.clear();
     this.labels.clear();
     this.paperViews.clear();
+    this.bins.clear();
+    this.boards.clear();
     this.lines = new Graphics();
     this.lines.label = "team-lines";
     this.overlayLayer.addChild(this.lines);
@@ -256,6 +270,8 @@ export class OfficeScene {
       }
     }
     if (this.syncPapers(sim, rooms)) changed = true;
+    if (this.syncBins(sim, rooms)) changed = true;
+    if (this.syncBoards(rooms)) changed = true;
     if (this.syncLines(sim)) changed = true;
     for (const [id, b] of this.balloons) {
       const c = sim.chars.get(id);
@@ -430,6 +446,116 @@ export class OfficeScene {
     return true;
   }
 
+  setContext(rows: { sessionId: string; used: number; window: number; ts: number }[]) {
+    this.context = new Map(rows.map((r) => [r.sessionId, r]));
+    this.wake();
+  }
+
+  setRoomTokens(rows: { id: string; total: number }[]) {
+    this.roomTokens = new Map(rows.map((r) => [r.id, r.total]));
+    this.wake();
+  }
+
+  /** Fill ratio of a session's bin (0 after a compaction until a newer message arrives). */
+  binFill(sessionId: string): { ratio: number; used: number; window: number } | null {
+    const c = this.sim?.chars.get(sessionId);
+    const x = this.context.get(sessionId);
+    if (!c || !x) return null;
+    // compactedAt is sim time; ts of the usage row is wall time (both ms since epoch)
+    if (c.compactedAt !== null && x.ts <= c.compactedAt)
+      return { ratio: 0, used: 0, window: x.window };
+    return { ratio: Math.min(1.5, x.used / Math.max(1, x.window)), used: x.used, window: x.window };
+  }
+
+  private syncBins(sim: CharacterSim, rooms: Map<string, PlacedRoom>): boolean {
+    let changed = false;
+    const want = new Map<
+      string,
+      { sessionId: string; projectId: string; tile: { x: number; y: number } }
+    >();
+    for (const c of sim.chars.values()) {
+      const t = binTile(c.desk);
+      if (c.agentId || c.gone || !t || !rooms.has(c.projectId) || !this.context.has(c.id)) continue;
+      want.set(`${c.projectId}:${c.desk}`, { sessionId: c.id, projectId: c.projectId, tile: t });
+    }
+    for (const [k, b] of this.bins)
+      if (!want.has(k)) {
+        b.g.destroy();
+        this.bins.delete(k);
+        changed = true;
+      }
+    let overflow = false;
+    for (const [k, w] of want) {
+      let b = this.bins.get(k);
+      const r = rooms.get(w.projectId)!;
+      if (!b) {
+        const g = new Graphics();
+        g.label = `bin:${w.sessionId}`;
+        const p = toScreen(r.ox + w.tile.x + 0.3, r.oy + w.tile.y + 0.7);
+        g.position.set(Math.round(p.x), Math.round(p.y));
+        g.zIndex = Math.floor((r.ox + w.tile.x + r.oy + w.tile.y + 1) * 100) + 40;
+        this.objectLayer.addChild(g);
+        b = { g, drawn: "", sessionId: w.sessionId };
+        this.bins.set(k, b);
+      }
+      b.sessionId = w.sessionId;
+      b.g.label = `bin:${w.sessionId}`;
+      const f = this.binFill(w.sessionId);
+      const level = f ? Math.min(4, Math.floor(f.ratio * 5)) : 0;
+      if (level >= 4) overflow = true;
+      const jitter = level >= 4 ? Math.floor(performance.now() / 250) % 2 : 0;
+      const drawn = `${level}|${jitter}`;
+      if (drawn !== b.drawn) {
+        drawBin(b.g, level, jitter);
+        b.drawn = drawn;
+        changed = true;
+      }
+    }
+    // overflowing bins tremble: a slow 4 fps timer, not the frame loop
+    window.clearTimeout(this.jitterTimer);
+    if (overflow && !this.frozen) this.jitterTimer = window.setTimeout(() => this.wake(), 250);
+    return changed;
+  }
+
+  private syncBoards(rooms: Map<string, PlacedRoom>): boolean {
+    let changed = false;
+    for (const [id, r] of rooms) {
+      let b = this.boards.get(id);
+      if (!b) {
+        const g = new Graphics();
+        g.label = `board:${id}`;
+        const p = toScreen(r.ox + 6, r.oy);
+        g.position.set(Math.round(p.x), Math.round(p.y - WALL_TILES * TILE_H + 14));
+        this.floorLayer.addChild(g);
+        b = { g, drawn: "" };
+        this.boards.set(id, b);
+      }
+      const text = formatTokens(this.roomTokens.get(id) ?? 0);
+      if (text !== b.drawn) {
+        drawTokenBoard(b.g, text);
+        b.drawn = text;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /** Bin under the mouse → "Bağlam: ~%63 (126k / 200k)". */
+  private binAt(px: number, py: number): string | null {
+    const wx = (px - this.cam.x) / this.cam.zoom;
+    const wy = (py - this.cam.y) / this.cam.zoom;
+    for (const b of this.bins.values()) {
+      const g = b.g;
+      if (wx >= g.x - 5 && wx <= g.x + 5 && wy >= g.y - 13 && wy <= g.y + 1) {
+        const f = this.binFill(b.sessionId);
+        if (!f) return null;
+        const k = (n: number) => (n >= 1_000_000 ? formatTokens(n) : `${Math.round(n / 1000)}k`);
+        return `Bağlam: yaklaşık %${Math.round(f.ratio * 100)} (${k(f.used)} / ${k(f.window)})`;
+      }
+    }
+    return null;
+  }
+
   /** Greedy stacking: a tag moves one level up while it overlaps a tag already placed. */
   private layoutLabels(sim: CharacterSim, rooms: Map<string, PlacedRoom>) {
     const items = sim
@@ -512,6 +638,7 @@ export class OfficeScene {
   hoverAt(px: number, py: number) {
     const id = this.charAt(px, py);
     this.setHover(id);
+    this.onTooltip?.(id ? null : this.binAt(px, py), px, py);
   }
 
   setHover(id: string | null) {

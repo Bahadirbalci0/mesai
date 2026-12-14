@@ -86,7 +86,17 @@ export type Character = {
   doneAt: number | null;
   /** Last tool failure, for the "Takılı / hata" group. */
   failAt: number | null;
+  /** Context bin (§5.7.6): compaction running / last finished (bin shows empty after it). */
+  compacting: boolean;
+  compactedAt: number | null;
 };
+
+/** Tile the context bin of desk `i` stands on (right of the desk), in room coordinates. */
+export function binTile(desk: number | null): Tile | null {
+  if (desk === null) return null;
+  const d = DESKS[desk];
+  return d ? { x: d.x + 1, y: d.y } : null;
+}
 
 /** One subagent run, for the boss's "Ekip" section (§5.7.12). */
 export type TeamEntry = {
@@ -364,12 +374,26 @@ export class CharacterSim {
         c.balloon = null;
         this.goDesk(c, "sit");
         break;
-      case "compact_start":
+      case "compact_start": {
+        // §5.7.6: the character presses the context bin next to its desk
         c.toolDone = false;
+        c.compacting = true;
         this.say(c, "compact", "bağlam sıkıştırılıyor");
-        this.goStation(c, WHITEBOARD, "write_board");
+        const bin = binTile(c.desk);
+        if (bin && !c.agentId) {
+          const d = DESKS[c.desk!];
+          this.goTo(
+            c,
+            d.access,
+            { mode: "working", anim: "press_button", place: "çöp kutusu", face: bin },
+            true,
+          );
+        } else this.goStation(c, WHITEBOARD, "write_board");
         break;
+      }
       case "compact_end":
+        c.compacting = false;
+        c.compactedAt = this.t;
         this.goDesk(c, "sit_type");
         break;
       default:
@@ -571,6 +595,8 @@ export class CharacterSim {
       job: "",
       doneAt: null,
       failAt: null,
+      compacting: false,
+      compactedAt: null,
     };
     if (!sub) {
       const used = new Set(

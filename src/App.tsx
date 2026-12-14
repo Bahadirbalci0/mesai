@@ -16,6 +16,7 @@ import { DetailPanel } from "./ui/DetailPanel";
 import { HookSettings } from "./ui/HookSettings";
 import { MiniChrome } from "./ui/MiniChrome";
 import { StatusBar } from "./ui/StatusBar";
+import { type UsageReport, UsagePanel } from "./ui/UsagePanel";
 import { WaitingPanel } from "./ui/WaitingPanel";
 
 const replayOpts = readReplayOptions(window.location.search);
@@ -49,6 +50,11 @@ function refreshLive() {
   });
 }
 
+type ContextRow = { sessionId: string; used: number; window: number; ts: number };
+// replay-only lines feeding the context bins and wall boards (the app polls the backend instead)
+const replayContext = new Map<string, ContextRow>();
+const replayTokens = new Map<string, number>();
+
 /** Events listeners outside React (auto-focus, mini refocus) subscribe here. */
 const eventHooks = new Set<
   (e: Pick<AgentEvent, "kind" | "sessionId" | "projectId" | "agentId">) => void
@@ -74,6 +80,9 @@ export default function App() {
     void getScene(host).then((scene) => {
       sceneRef.current = scene;
       scene.setRooms(currentSceneRooms());
+      // replay lines that arrived before the scene existed
+      scene.setContext([...replayContext.values()]);
+      scene.setRoomTokens([...replayTokens].map(([id, total]) => ({ id, total })));
     });
   }, []);
 
@@ -89,8 +98,27 @@ export default function App() {
           evs,
           replayOpts,
           (e, ts) => {
-            const a = (e as ReplayEvent & { alert?: AlertKind | "clear" }).alert;
-            if (a) sim.setAlert(e.sessionId, a, e.text ?? "", ts);
+            const x = e as ReplayEvent & {
+              alert?: AlertKind | "clear";
+              used?: number;
+              window?: number;
+              total?: number;
+            };
+            const a = x.alert;
+            if ((x.kind as string) === "context") {
+              replayContext.set(e.sessionId, {
+                sessionId: e.sessionId,
+                used: x.used ?? 0,
+                window: x.window ?? 200_000,
+                ts,
+              });
+              sceneRef.current?.setContext([...replayContext.values()]);
+            } else if ((x.kind as string) === "room_tokens") {
+              replayTokens.set(e.projectId, x.total ?? 0);
+              sceneRef.current?.setRoomTokens(
+                [...replayTokens].map(([id, total]) => ({ id, total })),
+              );
+            } else if (a) sim.setAlert(e.sessionId, a, e.text ?? "", ts);
             else {
               applyEvent(e, ts);
               sim.apply(e, ts);
@@ -143,6 +171,36 @@ export default function App() {
     return () => unsubs.forEach((p) => void p.then((u) => u()));
   }, []);
 
+  // context bins (5 s) and today's tokens on the wall boards (30 s), from the backend
+  useEffect(() => {
+    if (!inTauri || replayOpts) return;
+    const ctx = () => {
+      const ids = sim
+        .list()
+        .filter((c) => !c.agentId && !c.gone)
+        .map((c) => c.id);
+      if (ids.length)
+        void invoke<ContextRow[]>("context_fill", { sessionIds: ids }).then(
+          (rows) => sceneRef.current?.setContext(rows),
+          () => {},
+        );
+    };
+    const tokens = () =>
+      void invoke<UsageReport>("usage_report", { days: 1 }).then(
+        (r) =>
+          sceneRef.current?.setRoomTokens(r.projects.map((p) => ({ id: p.id, total: p.total }))),
+        () => {},
+      );
+    ctx();
+    tokens();
+    const a = window.setInterval(ctx, 5_000);
+    const b = window.setInterval(tokens, 30_000);
+    return () => {
+      window.clearInterval(a);
+      window.clearInterval(b);
+    };
+  }, []);
+
   // live rows tick (durations, timers inside the simulation)
   useEffect(() => {
     if (frozen) return;
@@ -158,7 +216,7 @@ export default function App() {
   return <MainChrome hostRef={hostRef} sceneRef={sceneRef} panel={panel} setPanel={setPanel} />;
 }
 
-type Panel = "debug" | "hooks" | null;
+type Panel = "debug" | "hooks" | "usage" | null;
 
 function MainChrome({
   hostRef,
@@ -172,6 +230,14 @@ function MainChrome({
   setPanel: React.Dispatch<React.SetStateAction<Panel>>;
 }) {
   const [sel, setSel] = useState<Selection>(null);
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const [demoUsage, setDemoUsage] = useState<UsageReport | undefined>(undefined);
+  useEffect(() => {
+    if (!replayOpts) return;
+    void import("../tests/fixtures/usage/demo.json").then((m) =>
+      setDemoUsage(m.default as unknown as UsageReport),
+    );
+  }, []);
   const [waitingOpen, setWaitingOpen] = useState(true);
   const [autoFocus, setAutoFocusState] = useState(true);
   const vignette = useLive((s) => s.vignette);
@@ -189,6 +255,7 @@ function MainChrome({
   useEffect(() => {
     const t = window.setInterval(() => {
       const sc = sceneRef.current;
+      if (sc && !sc.onTooltip) sc.onTooltip = (text, x, y) => setTip(text ? { text, x, y } : null);
       if (sc && !sc.onSelect) {
         sc.onSelect = (s) => {
           setSel(s);
@@ -261,6 +328,16 @@ function MainChrome({
           </button>
         )}
         <button
+          className={panel === "usage" ? "on" : ""}
+          data-testid="usage-button"
+          onClick={() => {
+            setSel(null);
+            setPanel((p) => (p === "usage" ? null : "usage"));
+          }}
+        >
+          📊 Kullanım
+        </button>
+        <button
           className={panel === "debug" ? "on" : ""}
           onClick={() => {
             setSel(null);
@@ -281,6 +358,16 @@ function MainChrome({
       </div>
       {sel && !panel && <DetailPanel sel={sel} onClose={() => setSel(null)} />}
       {panel === "debug" && <DebugPanel />}
+      {panel === "usage" && <UsagePanel onClose={() => setPanel(null)} demo={demoUsage} />}
+      {tip && (
+        <div
+          className="scene-tip"
+          data-testid="scene-tip"
+          style={{ left: tip.x + 14, top: tip.y + 10 }}
+        >
+          {tip.text}
+        </div>
+      )}
       {panel === "hooks" && <HookSettings onClose={() => setPanel(null)} />}
     </>
   );

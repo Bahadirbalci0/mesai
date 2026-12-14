@@ -10,6 +10,7 @@ pub mod ingest;
 pub mod live;
 pub mod projects;
 pub mod transcript;
+pub mod usage;
 pub mod watchdog;
 pub mod windows;
 
@@ -121,6 +122,8 @@ pub fn run() {
             commands::hooks_set_auto,
             commands::session_detail,
             commands::room_detail,
+            commands::usage_report,
+            commands::context_fill,
             commands::pref_get,
             commands::pref_set,
             windows::mini_toggle,

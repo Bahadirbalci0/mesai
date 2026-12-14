@@ -182,6 +182,11 @@ impl Db {
                 u.cache_read
             ],
         )?;
+        // a duplicated message keeps its earliest timestamp, whatever file order it was read in
+        self.conn.execute(
+            "UPDATE usage SET ts=?2, day=?3 WHERE message_id=?1 AND ts > ?2",
+            params![u.message_id, u.ts, local_day(u.ts)],
+        )?;
         Ok(())
     }
 
@@ -403,6 +408,49 @@ impl Db {
             })
         })?;
         rows.collect()
+    }
+
+    /// All usage rows from local day `first_day` on (for the usage report).
+    pub fn usage_rows_since(
+        &self,
+        first_day: &str,
+    ) -> rusqlite::Result<Vec<crate::usage::UsageRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT project_id, session_id, agent_id, day, ts, model, input, output, cache_create, cache_read
+             FROM usage WHERE day >= ?1",
+        )?;
+        let rows = st.query_map([first_day], |r| {
+            Ok(crate::usage::UsageRow {
+                project_id: r.get(0)?,
+                session_id: r.get(1)?,
+                agent_id: r.get(2)?,
+                day: r.get(3)?,
+                ts: r.get(4)?,
+                model: r.get(5)?,
+                input: r.get(6)?,
+                output: r.get(7)?,
+                cache_create: r.get(8)?,
+                cache_read: r.get(9)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// Latest main-chain (non-subagent) assistant message of a session:
+    /// (model, input + cache_read + cache_create, ts) — the context the model saw (§5.7.6).
+    pub fn last_main_usage(
+        &self,
+        session_id: &str,
+    ) -> rusqlite::Result<Option<(String, i64, i64)>> {
+        use rusqlite::OptionalExtension;
+        self.conn
+            .query_row(
+                "SELECT model, input + cache_read + cache_create, ts FROM usage
+                 WHERE session_id=?1 AND agent_id IS NULL ORDER BY ts DESC LIMIT 1",
+                [session_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
     }
 
     pub fn prune_events(&self, older_than: i64) -> rusqlite::Result<usize> {

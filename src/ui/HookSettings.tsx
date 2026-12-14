@@ -144,6 +144,7 @@ export function HookSettings({ onClose }: { onClose: () => void }) {
       )}
       {msg && <p className="msg">{msg}</p>}
       <Notifications />
+      <UsageSettings />
     </div>
   );
 }
@@ -181,6 +182,76 @@ function Notifications() {
         />
         Hata serisinde (2 dk içinde 3 hata) bildirim göster
       </label>
+    </>
+  );
+}
+
+/** Context windows per model (§5.7.6) and the optional API cost estimate (§8). */
+function UsageSettings() {
+  const [ctx, setCtx] = useState("");
+  const [costOn, setCostOn] = useState(false);
+  const [prices, setPrices] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    void getPref("ctx_windows", "{}").then(setCtx);
+    void getPref("cost_enabled", "0").then((v) => setCostOn(v === "1"));
+    void getPref("cost_prices", "{}").then(setPrices);
+  }, []);
+  const save = (key: string, text: string) => {
+    try {
+      const v = JSON.parse(text || "{}") as unknown;
+      if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error();
+      setPref(key, JSON.stringify(v));
+      setMsg("Kaydedildi.");
+    } catch {
+      setMsg('Geçersiz JSON: { "model-adı": değer } biçiminde olmalı.');
+    }
+  };
+  return (
+    <>
+      <h3>Bağlam penceresi (çöp kutusu)</h3>
+      <p className="muted">
+        Model → token. Tam ad ya da önek (ör. <code>claude-opus</code>). Listede olmayan model 200k
+        sayılır.
+      </p>
+      <textarea
+        className="mono"
+        rows={3}
+        value={ctx}
+        placeholder='{ "claude-opus-5-5": 200000 }'
+        onChange={(e) => setCtx(e.target.value)}
+        onBlur={() => save("ctx_windows", ctx)}
+      />
+      <h3>Tahmini API maliyeti</h3>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={costOn}
+          onChange={(e) => {
+            setCostOn(e.target.checked);
+            setPref("cost_enabled", e.target.checked ? "1" : "0");
+          }}
+        />
+        Kullanım panelinde tahmini maliyeti göster (aboneliklerde token doğrudan ücret değildir)
+      </label>
+      {costOn && (
+        <>
+          <p className="muted">
+            Milyon token başına USD:{" "}
+            <code>
+              {'{ "model": { "input": 0, "output": 0, "cacheWrite": 0, "cacheRead": 0 } }'}
+            </code>
+          </p>
+          <textarea
+            className="mono"
+            rows={4}
+            value={prices}
+            onChange={(e) => setPrices(e.target.value)}
+            onBlur={() => save("cost_prices", prices)}
+          />
+        </>
+      )}
+      {msg && <p className="msg">{msg}</p>}
     </>
   );
 }

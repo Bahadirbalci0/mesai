@@ -232,6 +232,34 @@ export function drawPaper(g: Graphics) {
   g.rect(-1, 2, 2, 1).fill(C.steel);
 }
 
+/** Context bin (§5.7.6), feet at (0, 0): 5 fill levels (0–4); level 4 overflows. */
+export function drawBin(g: Graphics, level: number, jitter: number) {
+  g.clear();
+  const j = level >= 4 ? jitter : 0;
+  g.rect(-4, -9, 9, 10).fill(C.outline);
+  g.rect(-3, -8, 7, 8).fill(C.steel);
+  g.rect(-3, -8, 7, 1).fill(C.slate);
+  // paper inside: rows from the bottom
+  const rows = Math.min(7, Math.round((level / 4) * 7));
+  for (let i = 0; i < rows; i++) g.rect(-2, -1 - i, 5, 1).fill(i % 2 ? C.white : C.sand);
+  if (level >= 4) {
+    g.rect(-4 + j, -12, 3, 3).fill(C.white);
+    g.rect(1 - j, -13, 3, 4).fill(C.sand);
+    g.rect(-1, -11 + j, 2, 2).fill(C.white);
+  }
+}
+
+/** Pixel board on the room's back wall (§8): today's tokens, e.g. "1.2M". Bottom-centre at (0, 0). */
+export function drawTokenBoard(g: Graphics, text: string) {
+  g.clear();
+  const w = Math.max(30, measure(text) + 8);
+  const x0 = -Math.floor(w / 2);
+  g.rect(x0 - 1, -LINE_H - 7, w + 2, LINE_H + 7).fill(C.woodDark);
+  g.rect(x0, -LINE_H - 6, w, LINE_H + 5).fill(C.ink);
+  drawText(g, text, x0 + 4, -LINE_H - 4, C.green);
+  g.rect(x0 + 2, -2, w - 4, 1).fill(C.greenDark);
+}
+
 /** Red outline around a room's floor (permission alarm). */
 export function drawRoomAlarm(g: Graphics, ox: number, oy: number) {
   g.clear();
