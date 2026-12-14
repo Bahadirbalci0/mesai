@@ -114,7 +114,11 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 // Own short-lived connection: never wait on the shared ingestor mutex here.
                 eprintln!("exit: checking auto hook removal");
-                let path = app.path().app_data_dir().ok().map(|d| d.join("ajan-ofisi.db"));
+                let path = app
+                    .path()
+                    .app_data_dir()
+                    .ok()
+                    .map(|d| d.join("ajan-ofisi.db"));
                 if let Some(db) = path.and_then(|p| db::Db::open(&p).ok()) {
                     if let Some(r) = hooks_ops::on_exit(&db) {
                         eprintln!("auto hook removal: {r:?}");
