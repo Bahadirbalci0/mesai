@@ -1,0 +1,22 @@
+{"t": 0.0, "kind": "session_start", "sessionId": "s-ev3d-1", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook"}
+{"t": 0.5, "kind": "session_start", "sessionId": "s-oyun-1", "projectId": "oyun", "projectName": "oyun", "cwd": "C:\\Users\\dev\\projects\\oyun", "source": "hook"}
+{"t": 1.0, "kind": "session_start", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}
+{"t": 1.5, "kind": "prompt", "sessionId": "s-ev3d-1", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook", "text": "Faz 6'yı uygula"}
+{"t": 2.5, "kind": "tool_start", "sessionId": "s-ev3d-1", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook", "tool": {"name": "Read", "category": "read", "summary": "schema.ts"}, "toolUseId": "t1"}
+{"t": 3.0, "kind": "tool_ok", "sessionId": "s-ev3d-1", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook", "toolUseId": "t1"}
+{"t": 3.5, "kind": "session_start", "sessionId": "s-ev3d-2", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook"}
+{"t": 4.0, "kind": "tool_start", "sessionId": "s-oyun-1", "projectId": "oyun", "projectName": "oyun", "cwd": "C:\\Users\\dev\\projects\\oyun", "source": "hook", "tool": {"name": "Bash", "category": "test", "summary": "npm test"}, "toolUseId": "t2"}
+{"t": 5.0, "kind": "tool_fail", "sessionId": "s-oyun-1", "projectId": "oyun", "projectName": "oyun", "cwd": "C:\\Users\\dev\\projects\\oyun", "source": "hook", "toolUseId": "t2"}
+{"t": 6.0, "kind": "tool_start", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "tool": {"name": "Edit", "category": "edit", "summary": "iso.ts"}, "toolUseId": "t3"}
+{"t": 7.0, "kind": "tool_ok", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "toolUseId": "t3"}
+{"t": 9.0, "kind": "tool_start", "sessionId": "s-ev3d-1", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook", "tool": {"name": "Agent", "category": "agent", "summary": "visual-qa"}, "toolUseId": "t4"}
+{"t": 9.5, "kind": "subagent_start", "sessionId": "s-ev3d-1", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook", "agentId": "a1", "agentType": "visual-qa"}
+{"t": 13.0, "kind": "tool_start", "sessionId": "s-ev3d-1", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook", "agentId": "a1", "agentType": "visual-qa", "tool": {"name": "mcp__playwright__browser_take_screenshot", "category": "mcp", "summary": "playwright"}, "toolUseId": "t5"}
+{"t": 18.0, "kind": "subagent_stop", "sessionId": "s-ev3d-1", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook", "agentId": "a1", "agentType": "visual-qa"}
+{"t": 20.0, "kind": "permission_wait", "sessionId": "s-oyun-1", "projectId": "oyun", "projectName": "oyun", "cwd": "C:\\Users\\dev\\projects\\oyun", "source": "hook", "tool": {"name": "Bash", "category": "git", "summary": "git push"}}
+{"t": 26.0, "kind": "tool_start", "sessionId": "s-oyun-1", "projectId": "oyun", "projectName": "oyun", "cwd": "C:\\Users\\dev\\projects\\oyun", "source": "hook", "tool": {"name": "Bash", "category": "git", "summary": "git push"}, "toolUseId": "t6"}
+{"t": 27.0, "kind": "tool_ok", "sessionId": "s-oyun-1", "projectId": "oyun", "projectName": "oyun", "cwd": "C:\\Users\\dev\\projects\\oyun", "source": "hook", "toolUseId": "t6"}
+{"t": 30.0, "kind": "compact_start", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}
+{"t": 31.0, "kind": "compact_end", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}
+{"t": 35.0, "kind": "idle", "sessionId": "s-ev3d-2", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook"}
+{"t": 40.0, "kind": "idle", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}

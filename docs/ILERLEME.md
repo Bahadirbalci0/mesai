@@ -5,7 +5,7 @@
 | 0 | tamamlandı ✅ | Tauri 2 + Vite + React 19 + TS + PixiJS 8 iskeleti, lint/test, MCP'ler, GitHub reposu |
 | 1 | tamamlandı ✅ | JSONL keşif/parser, SQLite, geri doldurma, artımlı izleyici, token tekilleştirme, debug ekranı |
 | 2 | tamamlandı ✅ | axum hook alıcı, token, normalizasyon, tekilleştirme, installer (önizleme/yedek/kur/kaldır), Bağlantı ekranı |
-| 3 | başlamadı | |
+| 3 | tamamlandı ✅ | iso.ts, derinlik, kamera (tam sayı zoom/pan), bina/oda yerleşimi, istasyonlar, geçici asset'ler, gün/gece, replay |
 | 4 | başlamadı | |
 | 5 | başlamadı | |
 | 6 | başlamadı | |
@@ -36,6 +36,13 @@
 - ⚠️ "Uygulama kapalıyken hiç yavaşlamaz": **karşılanmıyor**, aşağıdaki açık soruna bakın.
 - ⚠️ Gerçek oturumda araç çağrısı (PreToolUse) uçtan uca denenemedi: CLI'daki `claude` girişinin süresi dolmuş. Aynı yol sentetik PreToolUse ile doğrulandı.
 - ⚠️ Bağlantı ekranı ekran görüntüsüyle görülemedi (ekran kilitliydi); aynı komutlar `hooks-cli` ile doğrulandı.
+
+## Faz 3 kabul kontrolü
+- ✅ Replay ile 3 oda görünüyor (`?replay=demo&freeze=2` → ev3d, ajan-ofisi, oyun; e2e testi).
+- ✅ Zoom her seviyede bulanıklaşmıyor: e2e testi gerçek ekran görüntüsünde 2× ve 3× için tüm blokların tekdüze olduğunu (0 hata), zoom'un 1–4 tam sayı olduğunu ve canvas'ın tam zoom katı `pixelated` büyütüldüğünü doğruluyor.
+- ✅ Nesneler doğru sırayla örtüşüyor: visual-qa raporu, 5 karenin hepsi ✅ (`test-results/visual-qa-faz3/`).
+- visual-qa önerilerinden uygulananlar: gece filtresi oda plakalarına uygulanmıyor, odalar arası boşluk 3 tile. Ertelenen: 8 px katı pixel font (Faz 5), baseline kaydı (kullanıcı onayı gerekir), palet kontrol aracına gece tint istisnası (Faz 10).
+- Gerçek uygulamada son 14 günde aktif 6 proje oda olarak görünüyor; klavye `1–9`/`0`, sürükle-kaydır, tekerlek zoom, odaya çift tıklama çalışıyor (e2e + elle).
 
 ## Açık sorunlar
 - **Uygulama kapalıyken gecikme (Faz 2, önemli):** Bu Windows'ta kapalı bir yerel porta TCP bağlantısı hemen reddedilmiyor, ~2,0–2,2 sn sürüyor (PowerShell ile ölçüldü). Uygulama kapalıyken her hook, `timeout: 2` sınırına kadar bekletiyor; PreToolUse her araç çağrısını ~2 sn geciktirebilir. Seçenekler: (a) uygulama kapanırken hook'ları otomatik kaldırıp açılışta yeniden kurmak (önizleme kuralı gereği kullanıcı bir kez açıkça izin vermeli), (b) yalnızca uygulama açıkken kullanmak ve kapatmadan önce "Hook'ları kaldır", (c) çok küçük sürekli çalışan bir dinleyici. Karar kullanıcıda.

@@ -1,13 +1,32 @@
 import { useEffect, useRef, useState } from "react";
 import type { Application } from "pixi.js";
+import { inTauri, invoke, onAgentEvents } from "./bridge";
+import { visibleRooms } from "./game/building";
 import { createPixiApp } from "./game/pixiSetup";
+import { loadReplay, play, readReplayOptions } from "./game/replay";
+import { OfficeScene } from "./game/scene";
+import { useOffice } from "./store/office";
+import type { DebugSnapshot } from "./types";
 import { DebugPanel } from "./ui/DebugPanel";
 import { HookSettings } from "./ui/HookSettings";
 
+const replayOpts = readReplayOptions(window.location.search);
+
+declare global {
+  interface Window {
+    __office?: { scene: OfficeScene; ready: boolean };
+  }
+}
+
 export default function App() {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [panel, setPanel] = useState<"debug" | "hooks" | null>("debug");
+  const sceneRef = useRef<OfficeScene | null>(null);
+  const [panel, setPanel] = useState<"debug" | "hooks" | null>(
+    replayOpts || !inTauri ? null : "debug",
+  );
+  const rooms = useOffice((s) => s.rooms);
 
+  // Pixi + scene lifecycle
   useEffect(() => {
     let app: Application | null = null;
     let cancelled = false;
@@ -19,12 +38,48 @@ export default function App() {
         return;
       }
       app = a;
+      const scene = new OfficeScene(a);
+      if (replayOpts) scene.setHourOverride(replayOpts.hour ?? 12);
+      sceneRef.current = scene;
+      scene.setRooms(currentSceneRooms());
+      window.__office = { scene, ready: true };
     });
     return () => {
       cancelled = true;
+      sceneRef.current?.destroy();
+      sceneRef.current = null;
       app?.destroy(true);
     };
   }, []);
+
+  // Data sources: replay fixture, or the Tauri backend
+  useEffect(() => {
+    const { applyEvent, seedRooms } = useOffice.getState();
+    if (replayOpts) {
+      let stop = () => {};
+      void loadReplay(replayOpts.name).then((evs) => {
+        stop = play(evs, replayOpts, (e, ts) => applyEvent(e, ts));
+      });
+      return () => stop();
+    }
+    if (!inTauri) return;
+    void invoke<DebugSnapshot>("get_debug_snapshot").then((snap) => {
+      seedRooms(
+        snap.projects.map((p) => ({ id: p.id, name: p.name, lastActivity: p.lastActivity })),
+      );
+      for (const s of snap.activeSessions)
+        applyEvent(
+          { kind: "session_start", sessionId: s.id, projectId: s.projectId },
+          s.lastEventAt,
+        );
+    });
+    const un = onAgentEvents((evs) => evs.forEach((e) => applyEvent(e, e.ts)));
+    return () => void un.then((u) => u());
+  }, []);
+
+  useEffect(() => {
+    sceneRef.current?.setRooms(currentSceneRooms());
+  }, [rooms]);
 
   return (
     <>
@@ -47,4 +102,14 @@ export default function App() {
       {panel === "hooks" && <HookSettings onClose={() => setPanel(null)} />}
     </>
   );
+}
+
+function currentSceneRooms() {
+  const all = Object.values(useOffice.getState().rooms);
+  return visibleRooms(all, Date.now()).map((r) => ({
+    id: r.id,
+    name: r.name,
+    lastActivity: r.lastActivity,
+    activeSessions: r.sessions.length,
+  }));
 }
