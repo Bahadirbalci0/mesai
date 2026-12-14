@@ -1,0 +1,6 @@
+{"t": 0, "kind": "session_start", "sessionId": "s-stuck", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}
+{"t": 2, "kind": "prompt", "sessionId": "s-stuck", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "text": "Uzun bir araç dene"}
+{"t": 10, "kind": "tool_start", "sessionId": "s-stuck", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "tool": {"name": "Read", "category": "read", "summary": "dev-dosya.log"}, "toolUseId": "t1"}
+{"t": 1, "kind": "session_start", "sessionId": "s-onay", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}
+{"t": 5, "kind": "permission_wait", "sessionId": "s-onay", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "tool": {"name": "Bash", "category": "git", "summary": "git push"}}
+{"t": 190, "kind": "notification", "sessionId": "s-stuck", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "alert": "stuck", "text": "Read 3 dk sürüyor"}

@@ -72,3 +72,109 @@ pub fn hooks_set_auto(state: tauri::State<'_, AppState>, on: bool) -> Result<(),
     let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
     crate::hooks_ops::set_auto(&ing.db, on)
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubagentRow {
+    pub agent_id: String,
+    pub agent_type: String,
+    pub last_ts: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionDetail {
+    pub session: Option<SessionRow>,
+    pub events: Vec<AgentEvent>,
+    /// input, output, cacheCreate, cacheRead, messages
+    pub tokens: [i64; 5],
+    pub subagents: Vec<SubagentRow>,
+}
+
+#[tauri::command]
+pub fn session_detail(
+    state: tauri::State<'_, AppState>,
+    session_id: String,
+) -> Result<SessionDetail, String> {
+    let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
+    let db = &ing.db;
+    let e = |x: rusqlite::Error| x.to_string();
+    Ok(SessionDetail {
+        session: db.session(&session_id).map_err(e)?,
+        events: db.session_events(&session_id, 20).map_err(e)?,
+        tokens: db.session_tokens(&session_id).map_err(e)?,
+        subagents: db
+            .session_subagents(&session_id)
+            .map_err(e)?
+            .into_iter()
+            .map(|(agent_id, agent_type, last_ts)| SubagentRow {
+                agent_id,
+                agent_type,
+                last_ts,
+            })
+            .collect(),
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomDetail {
+    pub project: Option<ProjectRow>,
+    pub today: Option<TokenRow>,
+    pub top_tools: Vec<(String, i64)>,
+    /// Last 7 days, oldest first: (day, total tokens)
+    pub week: Vec<(String, i64)>,
+}
+
+#[tauri::command]
+pub fn room_detail(
+    state: tauri::State<'_, AppState>,
+    project_id: String,
+) -> Result<RoomDetail, String> {
+    let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
+    let db = &ing.db;
+    let e = |x: rusqlite::Error| x.to_string();
+    let now = now_ms();
+    let days: Vec<String> = (0..7)
+        .rev()
+        .map(|i| local_day(now - i * 86_400_000))
+        .collect();
+    let totals = db.daily_tokens(&project_id, &days).map_err(e)?;
+    Ok(RoomDetail {
+        project: db
+            .projects()
+            .map_err(e)?
+            .into_iter()
+            .find(|p| p.id == project_id),
+        today: db
+            .tokens(Some(&local_day(now)))
+            .map_err(e)?
+            .into_iter()
+            .find(|t| t.project_id == project_id),
+        top_tools: db.top_tools(&project_id, now - 7 * 86_400_000).map_err(e)?,
+        week: days.into_iter().zip(totals).collect(),
+    })
+}
+
+/// UI preferences shared by both windows (only `ui_*` and `notify_*` keys).
+#[tauri::command]
+pub fn pref_get(state: tauri::State<'_, AppState>, key: String) -> Result<Option<String>, String> {
+    if !(key.starts_with("ui_") || key.starts_with("notify_")) {
+        return Err("izin verilmeyen anahtar".into());
+    }
+    let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
+    Ok(ing.db.get_setting(&key))
+}
+
+#[tauri::command]
+pub fn pref_set(
+    state: tauri::State<'_, AppState>,
+    key: String,
+    value: String,
+) -> Result<(), String> {
+    if !(key.starts_with("ui_") || key.starts_with("notify_")) {
+        return Err("izin verilmeyen anahtar".into());
+    }
+    let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
+    ing.db.set_setting(&key, &value).map_err(|e| e.to_string())
+}

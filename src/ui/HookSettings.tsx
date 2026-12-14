@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { clock } from "../format";
+import { getPref, setPref } from "../prefs";
 
 type HookStatus = {
   settingsPath: string;
@@ -142,6 +143,44 @@ export function HookSettings({ onClose }: { onClose: () => void }) {
         </>
       )}
       {msg && <p className="msg">{msg}</p>}
+      <Notifications />
     </div>
+  );
+}
+
+/** Windows notification toggles (§10): permission requests, error streaks. */
+function Notifications() {
+  const [perm, setPerm] = useState(true);
+  const [errs, setErrs] = useState(true);
+  useEffect(() => {
+    void getPref("notify_permission", "1").then((v) => setPerm(v !== "0"));
+    void getPref("notify_errors", "1").then((v) => setErrs(v !== "0"));
+  }, []);
+  return (
+    <>
+      <h3>Bildirimler</h3>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={perm}
+          onChange={(e) => {
+            setPerm(e.target.checked);
+            setPref("notify_permission", e.target.checked ? "1" : "0");
+          }}
+        />
+        Claude Code onay isteyince Windows bildirimi göster
+      </label>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={errs}
+          onChange={(e) => {
+            setErrs(e.target.checked);
+            setPref("notify_errors", e.target.checked ? "1" : "0");
+          }}
+        />
+        Hata serisinde (2 dk içinde 3 hata) bildirim göster
+      </label>
+    </>
   );
 }

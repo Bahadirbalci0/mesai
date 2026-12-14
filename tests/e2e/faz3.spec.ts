@@ -41,6 +41,10 @@ test.describe("Faz 3 – izometrik motor (replay)", () => {
   test("pixel-perfect: screenshot at 2× and 3× consists of uniform zoom×zoom blocks", async ({
     page,
   }) => {
+    // measure the scene only: hide DOM overlays (panels, status bar) above the canvas
+    await page.addStyleTag({
+      content: ".waiting, .statusbar, .toolbar, .vignette, .debug { display: none !important; }",
+    });
     for (const zoom of [2, 3]) {
       await page.evaluate((z) => {
         const s = window.__office!.scene;

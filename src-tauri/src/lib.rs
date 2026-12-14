@@ -7,8 +7,11 @@ pub mod hook_server;
 pub mod hooks_installer;
 pub mod hooks_ops;
 pub mod ingest;
+pub mod live;
 pub mod projects;
 pub mod transcript;
+pub mod watchdog;
+pub mod windows;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -23,6 +26,7 @@ pub struct AppState {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -52,10 +56,22 @@ pub fn run() {
                     eprintln!("auto hook install: {r:?}");
                 }
             }
+            // live event hub + stuck-agent watchdog, seeded with sessions that are still running
+            let th = watchdog::Thresholds::from_settings(|k| db.get_setting(k));
+            let mut wd = watchdog::Watchdog::new(th);
+            let since = commands::now_ms() - commands::ACTIVE_WINDOW_MS;
+            for s in db.active_sessions(since).unwrap_or_default() {
+                wd.seed(&s.id, &s.project_id, &s.cwd, s.last_event_at);
+            }
+            let hub = live::Hub::new(app.handle().clone(), wd);
+            for p in db.projects().unwrap_or_default() {
+                hub.set_room_name(&p.id, &p.name);
+            }
+            hub.spawn_ticker();
             let ingestor = Arc::new(Mutex::new(ingest::Ingestor::new(db)));
             if let Some(mut rx) = hook_rx.take() {
                 let ing = ingestor.clone();
-                let h = app.handle().clone();
+                let h = hub.clone();
                 std::thread::spawn(move || {
                     while let Some((ts, v)) = rx.blocking_recv() {
                         let id = ulid::Ulid::generate().to_string();
@@ -67,7 +83,7 @@ pub fn run() {
                             .ok()
                             .and_then(|mut g| g.store_event(e).ok().flatten());
                         if let Some(e) = stored {
-                            let _ = h.emit("agent-events", vec![e]);
+                            h.dispatch(vec![e]);
                         }
                     }
                 });
@@ -78,7 +94,9 @@ pub fn run() {
                 backfill_done: backfill_done.clone(),
             });
 
+            windows::setup(app)?;
             let handle = app.handle().clone();
+            let hub2 = hub.clone();
             std::thread::spawn(move || {
                 let Some(root) = transcript::projects_dir() else {
                     return;
@@ -90,14 +108,8 @@ pub fn run() {
                 }
                 backfill_done.store(true, Ordering::SeqCst);
                 let _ = handle.emit("data-ready", ());
-                let h2 = handle.clone();
-                transcript::watcher::spawn(
-                    root,
-                    ingestor,
-                    Arc::new(move |evs| {
-                        let _ = h2.emit("agent-events", evs);
-                    }),
-                );
+                let h2 = hub2.clone();
+                transcript::watcher::spawn(root, ingestor, Arc::new(move |evs| h2.dispatch(evs)));
             });
             Ok(())
         })
@@ -106,7 +118,14 @@ pub fn run() {
             commands::hooks_status,
             commands::hooks_preview,
             commands::hooks_apply,
-            commands::hooks_set_auto
+            commands::hooks_set_auto,
+            commands::session_detail,
+            commands::room_detail,
+            commands::pref_get,
+            commands::pref_set,
+            windows::mini_toggle,
+            windows::main_show,
+            windows::app_quit
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

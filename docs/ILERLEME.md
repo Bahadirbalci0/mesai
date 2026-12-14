@@ -7,7 +7,7 @@
 | 2 | tamamlandı ✅ | axum hook alıcı, token, normalizasyon, tekilleştirme, installer (önizleme/yedek/kur/kaldır), Bağlantı ekranı |
 | 3 | tamamlandı ✅ | iso.ts, derinlik, kamera (tam sayı zoom/pan), bina/oda yerleşimi, istasyonlar, geçici asset'ler, gün/gece, replay |
 | 4 | tamamlandı ✅ | A* yol bulma, durum makinesi, istasyon eşlemesi + son-kategori kuyruğu, oturum renkleri, 4 yönlü kapsül karakterler |
-| 5 | başlamadı | |
+| 5 | tamamlandı ✅ | pixel font + balonlar, detay panelleri, onay alarmı/bildirim/durum çubuğu/vinyet, Seni bekleyenler, tepsi, mini pencere + Ctrl+Alt+O, takılı ajan + hayalet oturum |
 | 6 | başlamadı | |
 | 7 | başlamadı | |
 | 8 | başlamadı | |
@@ -52,7 +52,16 @@
 - Not: Aynı olay grubunda Edit'ten hemen sonra test gelirse karakter masaya varmadan test tezgâhına döner (§5.2 "en son kategoriye gider" kuralı).
 - Düzeltilen iki hata: React StrictMode'un ikinci Pixi uygulaması Pixi'nin ortak batcher havuzunu bozuyordu (render hatası) → uygulama/sahne pencere başına tek örnek; replay iki kez oynuyordu → iptal bayrağı.
 
+## Faz 5 kabul kontrolü
+- ✅ Onay isteği (gerçek uygulama, hook sunucusuna Claude Code biçiminde PermissionRequest): durum çubuğunda "✋ 1 onay bekliyor", kamera odaya kaydı, kırmızı vinyet + yanıp sönen oda çerçevesi, karakter elini kaldırıyor, balonda "Onay: git push". PostToolUse gelince bekleme kalktı, balon küçüldü, satır "git push" oldu (2026-12-14 20:58).
+- ✅ Mini pencere (gerçek uygulama): çerçevesiz, her zaman üstte; otomatik modda onay bekleyen odayı ("ajan-ofisi", ✋ 1) gösterdi. Toolbar "▣ Mini" ile açılıp kapandı. e2e'de de doğrulandı.
+- ✅ Takılı araç: `stuck.jsonl` fixture'ında tamamlanmayan Read 3 dk eşiğinde ❓ ("Read 3 dk sürüyor") — Rust watchdog birim testi + e2e (189 sn'de yok, 191 sn'de var).
+- ⚠️ Windows bildirimi: kod yolu (tauri-plugin-notification, `notify_permission` tercihi) çalışıyor ve hata vermiyor, ancak bildirim balonunu ekran görüntüsüyle göremedim (pencere görüntüsü masaüstü bildirimini içermiyor). Bir sonraki gerçek onay isteğinde gözle kontrol edilmeli.
+- Karakter detay paneli (gerçek uygulama): proje, oturum kimliği, başlangıç, şu anki iş, token, son 20 olay. Oda paneli: aktif oturumlar, bugünkü token, en çok kullanılan araçlar, 7 günlük çubuk grafik.
+- Testler: 48 Vitest, 8 Playwright, 45 Rust. Düzeltilenler: oda panelinde her çizimde yeni dizi döndüren seçici sonsuz render döngüsüne giriyordu; senkron `mini_toggle` komutundan pencere oluşturma Windows'ta kilitlenme riski → async; onay yanıtlanınca yapışkan balon kalıyordu; geliştirme modunda HMR ikinci sim/sahne oluşturuyordu → App değişince tam sayfa yenileme.
+
 ## Açık sorunlar
+- Faz 5 test olayları veritabanına `kabul-faz5-0001` adlı sahte bir oturum ekledi (kapatıldı, ajan-ofisi odası). Diğer test kayıtlarıyla birlikte temizlenebilir.
 - Faz 4 test olayları veritabanına `kabul-faz4-0001` adlı sahte bir oturum ekledi (ajan-ofisi odası). Zararsız; `lat`/`hooktest` ile birlikte temizlenebilir.
 - ~~**Uygulama kapalıyken gecikme (Faz 2)**~~ **Çözüldü (kullanıcı kararı: kapanışta kaldır).** Bu Windows'ta kapalı porta bağlantı ~2,0–2,3 sn sürüyor. Artık "⚙ Bağlantı" ekranındaki seçenek açıkken uygulama normal kapanışta hook'ları kaldırıyor, açılışta yeniden kuruyor (her yazımdan önce yedek; en yeni 5 yedek tutuluyor). Gerçek uygulamada doğrulandı: kapanıştan sonra `settings.json` kurulum öncesiyle bayt bayt aynı, açılışta 16/16 hook geri geldi. Kalan risk: uygulama çökerse veya zorla sonlandırılırsa hook'lar kalır; bir sonraki açılış/kapanışta düzelir ya da "Hook'ları kaldır" ile elle temizlenir.
 - Test sırasında uygulama veritabanına `lat` ve `hooktest` adlı sahte proje kayıtları düştü (zararsız; ileride temizlenebilir).

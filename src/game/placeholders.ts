@@ -1,5 +1,6 @@
 // Code-drawn placeholder assets (§6.3): iso boxes, floors, walls. Game logic never depends on these.
-import { Container, Graphics, Text } from "pixi.js";
+import { Container, Graphics } from "pixi.js";
+import { drawIcon, drawText, ellipsize, type IconName, LINE_H, measure } from "./pixelFont";
 import { HALF_H, HALF_W, TILE_H, WALL_TILES, toScreen } from "./iso";
 import { C } from "./palette";
 import { ROOM_H, ROOM_W, type Station, type StationKind } from "./room";
@@ -119,24 +120,19 @@ export function drawRoomShell(
   return g;
 }
 
-export function label(text: string, color: number = C.white): Text {
-  const t = new Text({
-    text,
-    style: { fontFamily: "Consolas, monospace", fontSize: 10, fill: color },
-  });
-  t.resolution = 1;
-  return t;
-}
-
-/** Room name plate on the back corner of the room. */
+/** Room name plate on the back corner of the room (pixel font). */
 export function roomPlate(name: string, ox: number, oy: number, color: number): Container {
   const c = new Container();
   const p = toScreen(ox, oy);
-  const t = label(name, C.white);
-  const w = Math.ceil(t.width) + 6;
-  const bg = new Graphics().rect(0, 0, w, 13).fill(color).rect(0, 12, w, 1).fill(C.outline);
-  c.addChild(bg, t);
-  t.position.set(3, 1);
+  const text = ellipsize(name, 120);
+  const w = measure(text) + 6;
+  const g = new Graphics()
+    .rect(0, 0, w, LINE_H + 2)
+    .fill(color)
+    .rect(0, LINE_H + 1, w, 1)
+    .fill(C.outline);
+  drawText(g, text, 3, 1, C.white);
+  c.addChild(g);
   c.position.set(Math.round(p.x - w / 2), Math.round(p.y - WALL_TILES * TILE_H - 18));
   return c;
 }
@@ -151,11 +147,80 @@ export function drawBuildingFloor(w: number, h: number, lobbyH: number): Graphic
 
 export function lobbySign(w: number): Container {
   const c = new Container();
-  const t = label("AJAN OFİSİ · lobi", C.yellow);
-  c.addChild(t);
+  const text = "AJAN OFİSİ · lobi";
+  const g = new Graphics();
+  drawText(g, text, 0, 0, C.yellow);
+  c.addChild(g);
   const p = toScreen(w / 2, 1);
-  c.position.set(Math.round(p.x - t.width / 2), Math.round(p.y + HALF_H));
+  c.position.set(Math.round(p.x - measure(text) / 2), Math.round(p.y + HALF_H));
   return c;
+}
+
+const ICON_COLOR: Record<IconName, number> = {
+  read: C.rust,
+  skill: C.plum,
+  search: C.blue,
+  edit: C.woodDark,
+  shell: C.ink,
+  test: C.greenDark,
+  git: C.orange,
+  install: C.amber,
+  web: C.blue,
+  mcp: C.deepTeal,
+  agent: C.plum,
+  task: C.navy,
+  other: C.steel,
+  hand: C.red,
+  think: C.ink,
+  question: C.blue,
+  warn: C.red,
+  bolt: C.amber,
+  coffee: C.woodDark,
+  compact: C.navy,
+};
+
+export const BALLOON_MAX_TEXT = 96;
+
+/** Speech balloon (§5.5): icon (+ text). Drawn with its tail tip at (0, 0). */
+export function drawBalloon(
+  g: Graphics,
+  icon: IconName,
+  text: string,
+  full: boolean,
+  pulseOn: boolean,
+) {
+  g.clear();
+  const t = full && text ? ellipsize(text, BALLOON_MAX_TEXT) : "";
+  const w = 2 + 7 + (t ? 3 + measure(t) : 0) + 2;
+  const h = LINE_H + 2;
+  const x0 = -Math.floor(w / 2);
+  const y0 = -h - 3;
+  const border = pulseOn ? C.red : C.outline;
+  // outline, body (with clipped corners), tail
+  g.rect(x0 + 1, y0, w - 2, h).fill(border);
+  g.rect(x0, y0 + 1, w, h - 2).fill(border);
+  g.rect(x0 + 1, y0 + 1, w - 2, h - 2).fill(C.white);
+  g.rect(-2, y0 + h - 1, 4, 1).fill(C.white);
+  g.rect(-1, y0 + h, 2, 1).fill(C.white);
+  g.rect(-3, y0 + h - 1, 1, 1).fill(border);
+  g.rect(2, y0 + h - 1, 1, 1).fill(border);
+  g.rect(-2, y0 + h, 1, 1).fill(border);
+  g.rect(1, y0 + h, 1, 1).fill(border);
+  g.rect(-1, y0 + h + 1, 2, 1).fill(border);
+  drawIcon(g, icon, x0 + 2, y0 + 3, ICON_COLOR[icon]);
+  if (t) drawText(g, t, x0 + 12, y0 + 1, C.ink);
+}
+
+/** Red outline around a room's floor (permission alarm). */
+export function drawRoomAlarm(g: Graphics, ox: number, oy: number) {
+  g.clear();
+  const pts = [
+    toScreen(ox, oy),
+    toScreen(ox + ROOM_W, oy),
+    toScreen(ox + ROOM_W, oy + ROOM_H),
+    toScreen(ox, oy + ROOM_H),
+  ];
+  g.poly(flat(pts), true).stroke({ width: 2, color: C.red, alignment: 0 });
 }
 
 export { HALF_W };

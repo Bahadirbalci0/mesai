@@ -1,0 +1,77 @@
+// Derived, UI-facing view of the character simulation (§5.7.1 "Seni bekleyenler").
+import { create } from "zustand";
+import type { Character } from "../game/sim";
+
+export type Group = "onay" | "takili" | "calisiyor" | "bitti" | "bosta";
+
+export const GROUPS: { id: Group; label: string }[] = [
+  { id: "onay", label: "✋ Onay bekliyor" },
+  { id: "takili", label: "⚠️ Takılı / hata" },
+  { id: "calisiyor", label: "⚙️ Çalışıyor" },
+  { id: "bitti", label: "✅ Bitti" },
+  { id: "bosta", label: "💤 Boşta" },
+];
+
+export type LiveRow = {
+  sessionId: string;
+  projectId: string;
+  room: string;
+  group: Group;
+  job: string;
+  since: number;
+};
+
+const DONE_WINDOW_MS = 30 * 60_000;
+const FAIL_WINDOW_MS = 2 * 60_000;
+
+export function groupOf(c: Character, now: number): Group {
+  if (c.waiting) return "onay";
+  if (c.alert || (c.failAt !== null && now - c.failAt < FAIL_WINDOW_MS && c.mode === "error"))
+    return "takili";
+  if (c.doneAt !== null && now - c.doneAt < DONE_WINDOW_MS) return "bitti";
+  if (c.mode === "working" || c.mode === "walking" || c.mode === "error") return "calisiyor";
+  if (c.job === "düşünüyor") return "calisiyor";
+  return "bosta";
+}
+
+export function liveRows(
+  chars: Character[],
+  now: number,
+  roomName: (id: string) => string,
+): LiveRow[] {
+  const order: Record<Group, number> = { onay: 0, takili: 1, calisiyor: 2, bitti: 3, bosta: 4 };
+  return chars
+    .filter((c) => !c.gone && c.mode !== "leaving")
+    .map((c) => {
+      const group = groupOf(c, now);
+      const job =
+        group === "takili" && c.alert ? c.alert.text : group === "bitti" ? "tur bitti" : c.job;
+      const since = group === "takili" && c.alert ? c.alert.since : c.since;
+      return {
+        sessionId: c.sessionId,
+        projectId: c.projectId,
+        room: roomName(c.projectId),
+        group,
+        job,
+        since,
+      };
+    })
+    .sort((a, b) => order[a.group] - order[b.group] || a.since - b.since);
+}
+
+type LiveState = {
+  rows: LiveRow[];
+  now: number;
+  /** A row that should blink (auto-focus was suppressed because the user was busy). */
+  blink: string | null;
+  vignette: boolean;
+  set: (p: Partial<Omit<LiveState, "set">>) => void;
+};
+
+export const useLive = create<LiveState>((set) => ({
+  rows: [],
+  now: 0,
+  blink: null,
+  vignette: false,
+  set: (p) => set(p),
+}));

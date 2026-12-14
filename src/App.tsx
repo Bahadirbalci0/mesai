@@ -1,15 +1,22 @@
-import { useEffect, useRef, useState } from "react";
-import { inTauri, invoke, onAgentEvents } from "./bridge";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { inTauri, invoke, listen, onAgentEvents } from "./bridge";
 import { visibleRooms } from "./game/building";
 import { createPixiApp } from "./game/pixiSetup";
 import { loadReplay, play, readReplayOptions } from "./game/replay";
-import { OfficeScene } from "./game/scene";
-import { CharacterSim } from "./game/sim";
+import type { ReplayEvent } from "./game/replay";
+import { OfficeScene, type Selection } from "./game/scene";
+import { type AlertKind, CharacterSim } from "./game/sim";
+import { getPref, setPref } from "./prefs";
 import { useCharTrace } from "./store/chars";
+import { liveRows, useLive } from "./store/live";
 import { useOffice } from "./store/office";
-import type { DebugSnapshot } from "./types";
+import type { AgentEvent, DebugSnapshot } from "./types";
 import { DebugPanel } from "./ui/DebugPanel";
+import { DetailPanel } from "./ui/DetailPanel";
 import { HookSettings } from "./ui/HookSettings";
+import { MiniChrome } from "./ui/MiniChrome";
+import { StatusBar } from "./ui/StatusBar";
+import { WaitingPanel } from "./ui/WaitingPanel";
 
 const replayOpts = readReplayOptions(window.location.search);
 const replayStart = Date.now();
@@ -17,6 +24,30 @@ const frozen = replayOpts?.freeze != null;
 const clock = frozen ? () => replayStart + replayOpts!.freeze! * 1000 : () => Date.now();
 const sim = new CharacterSim();
 sim.onTrace = (e) => useCharTrace.getState().push(e);
+/** Second window: frameless, always on top (§5.7.2). */
+export const isMini = window.location.hash === "#mini";
+
+type Alert = {
+  sessionId: string;
+  projectId: string;
+  kind: AlertKind | "clear";
+  text: string;
+  ts: number;
+};
+
+/** Recompute the "Seni bekleyenler" rows from the simulation. */
+function refreshLive() {
+  const rooms = useOffice.getState().rooms;
+  useLive.getState().set({
+    rows: liveRows(sim.list(), clock(), (id) => rooms[id]?.name ?? id),
+    now: clock(),
+  });
+}
+
+/** Events listeners outside React (auto-focus, mini refocus) subscribe here. */
+const eventHooks = new Set<
+  (e: Pick<AgentEvent, "kind" | "sessionId" | "projectId" | "agentId">) => void
+>();
 
 declare global {
   interface Window {
@@ -27,9 +58,7 @@ declare global {
 export default function App() {
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<OfficeScene | null>(null);
-  const [panel, setPanel] = useState<"debug" | "hooks" | null>(
-    replayOpts || !inTauri ? null : "debug",
-  );
+  const [panel, setPanel] = useState<Panel>(null);
   const rooms = useOffice((s) => s.rooms);
 
   // Pixi + scene lifecycle: one Application for the window's lifetime. (Creating and destroying
@@ -55,13 +84,20 @@ export default function App() {
           evs,
           replayOpts,
           (e, ts) => {
-            applyEvent(e, ts);
-            sim.apply(e, ts);
+            const a = (e as ReplayEvent & { alert?: AlertKind | "clear" }).alert;
+            if (a) sim.setAlert(e.sessionId, a, e.text ?? "", ts);
+            else {
+              applyEvent(e, ts);
+              sim.apply(e, ts);
+              eventHooks.forEach((h) => h(e));
+            }
             sceneRef.current?.wake();
+            if (!frozen) refreshLive();
           },
           replayStart,
         );
         if (frozen) sim.advance(clock());
+        refreshLive();
       });
       return () => {
         cancelled = true;
@@ -81,38 +117,164 @@ export default function App() {
         if (s.lastKind !== "session_end") sim.spawnSeated(s.id, s.projectId, Date.now());
       }
       sceneRef.current?.wake();
+      refreshLive();
     });
-    const un = onAgentEvents((evs) => {
-      for (const e of evs) {
-        applyEvent(e, e.ts);
-        sim.apply(e, Date.now());
-      }
-      sceneRef.current?.wake();
-    });
-    return () => void un.then((u) => u());
+    const unsubs = [
+      onAgentEvents((evs) => {
+        for (const e of evs) {
+          applyEvent(e, e.ts);
+          sim.apply(e, Date.now());
+          eventHooks.forEach((h) => h(e));
+        }
+        sceneRef.current?.wake();
+        refreshLive();
+      }),
+      listen<Alert[]>("agent-alerts", (alerts) => {
+        for (const a of alerts) sim.setAlert(a.sessionId, a.kind, a.text, Date.now());
+        sceneRef.current?.wake();
+        refreshLive();
+      }),
+    ];
+    return () => unsubs.forEach((p) => void p.then((u) => u()));
+  }, []);
+
+  // live rows tick (durations, timers inside the simulation)
+  useEffect(() => {
+    if (frozen) return;
+    const iv = window.setInterval(refreshLive, 1000);
+    return () => window.clearInterval(iv);
   }, []);
 
   useEffect(() => {
     sceneRef.current?.setRooms(currentSceneRooms());
   }, [rooms]);
 
+  if (isMini) return <MiniChrome hostRef={hostRef} sceneRef={sceneRef} eventHooks={eventHooks} />;
+  return <MainChrome hostRef={hostRef} sceneRef={sceneRef} panel={panel} setPanel={setPanel} />;
+}
+
+type Panel = "debug" | "hooks" | null;
+
+function MainChrome({
+  hostRef,
+  sceneRef,
+  panel,
+  setPanel,
+}: {
+  hostRef: React.RefObject<HTMLDivElement | null>;
+  sceneRef: React.RefObject<OfficeScene | null>;
+  panel: Panel;
+  setPanel: React.Dispatch<React.SetStateAction<Panel>>;
+}) {
+  const [sel, setSel] = useState<Selection>(null);
+  const [waitingOpen, setWaitingOpen] = useState(true);
+  const [autoFocus, setAutoFocusState] = useState(true);
+  const vignette = useLive((s) => s.vignette);
+  const anyWaiting = useLive((s) => s.rows.some((r) => r.group === "onay"));
+
+  useEffect(() => {
+    void getPref("ui_autofocus", "1").then((v) => setAutoFocusState(v !== "0"));
+  }, []);
+  const setAutoFocus = (v: boolean) => {
+    setAutoFocusState(v);
+    setPref("ui_autofocus", v ? "1" : "0");
+  };
+
+  // scene selection → detail panel
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      const sc = sceneRef.current;
+      if (sc && !sc.onSelect) {
+        sc.onSelect = (s) => {
+          setSel(s);
+          if (s) setPanel(null);
+        };
+        window.clearInterval(t);
+      }
+    }, 100);
+    return () => window.clearInterval(t);
+  }, [sceneRef, setPanel]);
+
+  // permission → camera auto-focus + red vignette, unless the user is busy in the scene (§5.7.1)
+  const autoRef = useRef(autoFocus);
+  useEffect(() => {
+    autoRef.current = autoFocus;
+  }, [autoFocus]);
+  useEffect(() => {
+    const h = (e: { kind: string; sessionId: string; agentId?: string }) => {
+      if (e.kind !== "permission_wait" || e.agentId) return;
+      const sc = sceneRef.current;
+      const busy = sc ? Date.now() - sc.lastInteraction < 5000 : true;
+      if (autoRef.current && sc && !busy) {
+        sc.focusChar(e.sessionId);
+        useLive.getState().set({ vignette: true });
+      } else {
+        setWaitingOpen(true);
+        useLive.getState().set({ blink: e.sessionId });
+        window.setTimeout(() => useLive.getState().set({ blink: null }), 4000);
+      }
+    };
+    eventHooks.add(h);
+    return () => void eventHooks.delete(h);
+  }, [sceneRef]);
+  useEffect(() => {
+    if (!anyWaiting && vignette) useLive.getState().set({ vignette: false });
+  }, [anyWaiting, vignette]);
+
+  // tray "Onay bekleyenler"
+  useEffect(() => {
+    const un = listen("open-waiting", () => setWaitingOpen(true));
+    return () => void un.then((u) => u());
+  }, []);
+
+  const pick = useCallback(
+    (id: string) => {
+      sceneRef.current?.focusChar(id);
+      setSel({ type: "char", sessionId: id });
+      setPanel(null);
+    },
+    [sceneRef, setPanel],
+  );
+
   return (
     <>
       <div ref={hostRef} style={{ position: "absolute", inset: 0 }} />
+      {vignette && anyWaiting && <div className="vignette" data-testid="vignette" />}
+      <StatusBar onWaiting={() => setWaitingOpen((o) => !o)} />
+      {waitingOpen && (
+        <WaitingPanel
+          onPick={pick}
+          autoFocus={autoFocus}
+          setAutoFocus={setAutoFocus}
+          onClose={() => setWaitingOpen(false)}
+        />
+      )}
       <div className="toolbar">
+        {inTauri && (
+          <button title="Mini pencere (Ctrl+Alt+O)" onClick={() => void invoke("mini_toggle")}>
+            ▣ Mini
+          </button>
+        )}
         <button
           className={panel === "debug" ? "on" : ""}
-          onClick={() => setPanel((p) => (p === "debug" ? null : "debug"))}
+          onClick={() => {
+            setSel(null);
+            setPanel((p) => (p === "debug" ? null : "debug"));
+          }}
         >
           Debug
         </button>
         <button
           className={panel === "hooks" ? "on" : ""}
-          onClick={() => setPanel((p) => (p === "hooks" ? null : "hooks"))}
+          onClick={() => {
+            setSel(null);
+            setPanel((p) => (p === "hooks" ? null : "hooks"));
+          }}
         >
-          ⚙ Bağlantı
+          ⚙ Ayarlar
         </button>
       </div>
+      {sel && !panel && <DetailPanel sel={sel} onClose={() => setSel(null)} />}
       {panel === "debug" && <DebugPanel />}
       {panel === "hooks" && <HookSettings onClose={() => setPanel(null)} />}
     </>
@@ -125,6 +287,7 @@ function getScene(host: HTMLElement): Promise<OfficeScene> {
   scenePromise ??= createPixiApp(host).then((app) => {
     const scene = new OfficeScene(app);
     if (replayOpts) scene.setHourOverride(replayOpts.hour ?? 12);
+    if (isMini) scene.frameMs = 66; // ≤ 15 fps in the mini window
     scene.setRooms(currentSceneRooms());
     scene.attachSim(sim, clock, frozen);
     window.__office = { scene, ready: true, sim };
@@ -142,3 +305,7 @@ function currentSceneRooms() {
     activeSessions: r.sessions.length,
   }));
 }
+
+// The Pixi app, the scene and the simulation are module-level singletons: hot-swapping this
+// module would leave two of each. Reload the page instead.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload());

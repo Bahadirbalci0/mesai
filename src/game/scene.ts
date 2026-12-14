@@ -7,7 +7,9 @@ import { ambientTint, roomLightsOn } from "./daynight";
 import { footprintDepth, toScreen, toTile, WALL_TILES, TILE_H } from "./iso";
 import { C, hashColor } from "./palette";
 import {
+  drawBalloon,
   drawBuildingFloor,
+  drawRoomAlarm,
   drawRoomShell,
   drawStation,
   lobbySign,
@@ -17,6 +19,8 @@ import { ROOM_H, ROOM_W, STATIONS } from "./room";
 import type { CharacterSim } from "./sim";
 
 export type SceneRoom = RoomInfo & { activeSessions: number };
+export type Selection =
+  { type: "char"; sessionId: string } | { type: "room"; projectId: string } | null;
 
 const ROOM_COLORS = [C.blue, C.green, C.rust, C.plum, C.forest, C.wood, C.pink, C.deepTeal];
 
@@ -37,6 +41,13 @@ export class OfficeScene {
   private clock: () => number = () => Date.now();
   private frozen = false;
   private views = new Map<string, { g: Graphics; drawn: string; placed: string }>();
+  private balloons = new Map<string, { g: Graphics; drawn: string }>();
+  private alarms = new Map<string, Graphics>();
+  /** 0 = every animation frame; otherwise a frame budget in ms (mini window: 66 ≈ 15 fps). */
+  frameMs = 0;
+  onSelect: ((sel: Selection) => void) | null = null;
+  /** Last time the user touched the scene (drag, wheel, click, keys). */
+  lastInteraction = 0;
   private loopOn = false;
   private wakeTimer = 0;
   /** Viewport size in CSS pixels (the host element). The canvas itself is only 1/zoom of it. */
@@ -95,6 +106,8 @@ export class OfficeScene {
     for (const l of [this.floorLayer, this.objectLayer, this.overlayLayer])
       l.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.views.clear();
+    this.balloons.clear();
+    this.alarms.clear();
     this.placed = layoutBuilding(this.rooms);
     const size = buildingSize(Math.max(1, this.placed.length));
     this.floorLayer.addChild(drawBuildingFloor(size.w, size.h, LOBBY_H));
@@ -143,8 +156,11 @@ export class OfficeScene {
     const now = this.clock();
     sim.advance(now);
     if (this.syncChars(now)) this.renderNow();
-    if (!this.frozen && sim.animating()) requestAnimationFrame(this.frame);
-    else {
+    if (!this.frozen && sim.animating()) {
+      if (this.frameMs > 0)
+        window.setTimeout(() => requestAnimationFrame(this.frame), this.frameMs);
+      else requestAnimationFrame(this.frame);
+    } else {
       this.loopOn = false;
       window.clearTimeout(this.wakeTimer);
       const nd = this.frozen ? null : sim.nextDeadline();
@@ -196,8 +212,124 @@ export class OfficeScene {
         v.placed = placed;
         changed = true;
       }
+      if (this.syncBalloon(c.sessionId, sim, c, p.x, p.y, now)) changed = true;
+    }
+    for (const [id, b] of this.balloons) {
+      const c = sim.chars.get(id);
+      if (!c || c.gone || !rooms.has(c.projectId) || !sim.balloonOf(c)) {
+        b.g.destroy();
+        this.balloons.delete(id);
+        changed = true;
+      }
+    }
+    if (this.syncAlarms(sim, rooms, now)) changed = true;
+    return changed;
+  }
+
+  private syncBalloon(
+    id: string,
+    sim: CharacterSim,
+    c: Parameters<CharacterSim["balloonOf"]>[0],
+    x: number,
+    y: number,
+    now: number,
+  ): boolean {
+    const b = sim.balloonOf(c);
+    if (!b) return false;
+    let v = this.balloons.get(id);
+    if (!v) {
+      const g = new Graphics();
+      g.label = `balloon:${id}`;
+      this.overlayLayer.addChild(g);
+      v = { g, drawn: "" };
+      this.balloons.set(id, v);
+    }
+    const pulseOn = b.pulse && Math.floor(now / 500) % 2 === 0;
+    const drawn = `${b.icon}|${b.full ? b.text : ""}|${pulseOn}`;
+    let changed = false;
+    if (drawn !== v.drawn) {
+      drawBalloon(v.g, b.icon, b.text, b.full, pulseOn);
+      v.drawn = drawn;
+      changed = true;
+    }
+    const head = c.anim === "sit" || c.anim === "sit_type" ? 20 : 23;
+    if (v.g.x !== x || v.g.y !== y - head) {
+      v.g.position.set(x, y - head);
+      changed = true;
     }
     return changed;
+  }
+
+  /** Rooms with someone waiting for permission blink red (§5.7.1). */
+  private syncAlarms(sim: CharacterSim, rooms: Map<string, PlacedRoom>, now: number): boolean {
+    const waiting = new Set(
+      sim
+        .list()
+        .filter((c) => c.waiting && !c.gone)
+        .map((c) => c.projectId),
+    );
+    const on = Math.floor(now / 500) % 2 === 0;
+    let changed = false;
+    for (const [id, g] of this.alarms)
+      if (!waiting.has(id) || !rooms.has(id)) {
+        g.destroy();
+        this.alarms.delete(id);
+        changed = true;
+      }
+    for (const id of waiting) {
+      const r = rooms.get(id);
+      if (!r) continue;
+      let g = this.alarms.get(id);
+      if (!g) {
+        g = new Graphics();
+        drawRoomAlarm(g, r.ox, r.oy);
+        this.floorLayer.addChild(g);
+        this.alarms.set(id, g);
+        changed = true;
+      }
+      if (g.visible !== on) {
+        g.visible = on;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /** Projects with a permission wait (for the status bar / panel). */
+  focusChar(sessionId: string, zoom = 3) {
+    const c = this.sim?.chars.get(sessionId);
+    const r = c && this.placed.find((p) => p.id === c.projectId);
+    if (!c || !r) return;
+    const p = toScreen(r.ox + c.x + 0.5, r.oy + c.y + 0.5);
+    this.userTouchedCamera = true;
+    this.setCamera({
+      zoom,
+      x: Math.round(this.viewW / 2 - p.x * zoom),
+      y: Math.round(this.viewH / 2 - (p.y - 12) * zoom),
+    });
+  }
+
+  focusProject(projectId: string, zoom = 3) {
+    const i = this.placed.findIndex((p) => p.id === projectId);
+    if (i >= 0) {
+      this.userTouchedCamera = true;
+      this.focusRoom(i, zoom);
+    }
+  }
+
+  /** Hit test in screen (CSS) pixels: a character first, then a room. */
+  pick(px: number, py: number): Selection {
+    const wx = (px - this.cam.x) / this.cam.zoom;
+    const wy = (py - this.cam.y) / this.cam.zoom;
+    let best: { id: string; z: number } | null = null;
+    for (const [id, v] of this.views) {
+      const g = v.g;
+      if (wx >= g.x - 7 && wx <= g.x + 7 && wy >= g.y - 26 && wy <= g.y + 2)
+        if (!best || g.zIndex > best.z) best = { id, z: g.zIndex };
+    }
+    if (best) return { type: "char", sessionId: best.id };
+    const i = this.roomAtScreen(px, py);
+    return i >= 0 ? { type: "room", projectId: this.placed[i].id } : null;
   }
 
   /** Characters currently drawn (tests / QA). */
@@ -292,8 +424,13 @@ export class OfficeScene {
   private bindInput() {
     const el = this.app.canvas;
     let drag: { x: number; y: number } | null = null;
+    let downAt: { x: number; y: number } | null = null;
+    const stamp = () => (this.lastInteraction = Date.now());
     const down = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      stamp();
       drag = { x: e.clientX, y: e.clientY };
+      downAt = { x: e.clientX, y: e.clientY };
       el.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => {
@@ -302,9 +439,17 @@ export class OfficeScene {
       this.setCamera(pan(this.cam, e.clientX - drag.x, e.clientY - drag.y));
       drag = { x: e.clientX, y: e.clientY };
     };
-    const up = () => (drag = null);
+    const up = (e: PointerEvent) => {
+      drag = null;
+      if (downAt && Math.abs(e.clientX - downAt.x) + Math.abs(e.clientY - downAt.y) < 4) {
+        const r = el.parentElement!.getBoundingClientRect();
+        this.onSelect?.(this.pick(e.clientX - r.left, e.clientY - r.top));
+      }
+      downAt = null;
+    };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      stamp();
       this.userTouchedCamera = true;
       const r = el.parentElement!.getBoundingClientRect();
       this.setCamera(
@@ -321,6 +466,7 @@ export class OfficeScene {
     };
     const key = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (/^[0-9]$/.test(e.key)) stamp();
       if (e.key === "0") {
         this.userTouchedCamera = false;
         this.focusBuilding();

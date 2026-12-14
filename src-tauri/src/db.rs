@@ -265,12 +265,29 @@ impl Db {
     }
 
     pub fn recent_events(&self, limit: i64) -> rusqlite::Result<Vec<AgentEvent>> {
-        let mut st = self.conn.prepare(
+        self.events_where("1=1", rusqlite::params![limit])
+    }
+
+    /// Latest events of one session (main + its subagents), newest first.
+    pub fn session_events(
+        &self,
+        session_id: &str,
+        limit: i64,
+    ) -> rusqlite::Result<Vec<AgentEvent>> {
+        self.events_where("session_id = ?2", rusqlite::params![limit, session_id])
+    }
+
+    fn events_where(
+        &self,
+        filter: &str,
+        params: impl rusqlite::Params,
+    ) -> rusqlite::Result<Vec<AgentEvent>> {
+        let mut st = self.conn.prepare(&format!(
             "SELECT id,ts,source,kind,session_id,agent_id,agent_type,project_id,cwd,tool_name,tool_category,
                     tool_summary,text,tool_use_id
-             FROM events ORDER BY ts DESC, id DESC LIMIT ?1",
-        )?;
-        let rows = st.query_map([limit], |r| {
+             FROM events WHERE {filter} ORDER BY ts DESC, id DESC LIMIT ?1"
+        ))?;
+        let rows = st.query_map(params, |r| {
             let tool_name: Option<String> = r.get(9)?;
             let cat: Option<String> = r.get(10)?;
             let summary: Option<String> = r.get(11)?;
@@ -303,6 +320,67 @@ impl Db {
             })
         })?;
         rows.collect()
+    }
+
+    pub fn session(&self, id: &str) -> rusqlite::Result<Option<SessionRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT s.id,s.project_id,COALESCE(p.name,''),s.cwd,s.started_at,s.last_event_at,s.last_kind
+             FROM sessions s LEFT JOIN projects p ON p.id=s.project_id WHERE s.id=?1",
+        )?;
+        let mut rows = st.query_map([id], |r| {
+            Ok(SessionRow {
+                id: r.get(0)?,
+                project_id: r.get(1)?,
+                project_name: r.get(2)?,
+                cwd: r.get(3)?,
+                started_at: r.get(4)?,
+                last_event_at: r.get(5)?,
+                last_kind: r.get(6)?,
+            })
+        })?;
+        rows.next().transpose()
+    }
+
+    /// (input, output, cache_create, cache_read, messages) for one session, all time.
+    pub fn session_tokens(&self, id: &str) -> rusqlite::Result<[i64; 5]> {
+        self.conn.query_row(
+            "SELECT COALESCE(SUM(input),0),COALESCE(SUM(output),0),COALESCE(SUM(cache_create),0),
+                    COALESCE(SUM(cache_read),0),COUNT(*) FROM usage WHERE session_id=?1",
+            [id],
+            |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?]),
+        )
+    }
+
+    /// Subagents seen in a session: (agent_id, agent_type, last ts).
+    pub fn session_subagents(&self, id: &str) -> rusqlite::Result<Vec<(String, String, i64)>> {
+        let mut st = self.conn.prepare(
+            "SELECT agent_id, COALESCE(MAX(agent_type),''), MAX(ts) FROM events
+             WHERE session_id=?1 AND agent_id IS NOT NULL GROUP BY agent_id ORDER BY MAX(ts) DESC LIMIT 20",
+        )?;
+        let rows = st.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
+    /// Most used tools of a project since `since`: (tool name, count).
+    pub fn top_tools(&self, project_id: &str, since: i64) -> rusqlite::Result<Vec<(String, i64)>> {
+        let mut st = self.conn.prepare(
+            "SELECT tool_name, COUNT(*) FROM events WHERE project_id=?1 AND ts>=?2 AND kind='tool_start'
+             AND tool_name IS NOT NULL GROUP BY tool_name ORDER BY COUNT(*) DESC LIMIT 8",
+        )?;
+        let rows = st.query_map(rusqlite::params![project_id, since], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+        rows.collect()
+    }
+
+    /// Daily token totals (all four kinds) of a project for the given days.
+    pub fn daily_tokens(&self, project_id: &str, days: &[String]) -> rusqlite::Result<Vec<i64>> {
+        let mut st = self.conn.prepare(
+            "SELECT COALESCE(SUM(input+output+cache_create+cache_read),0) FROM usage WHERE project_id=?1 AND day=?2",
+        )?;
+        days.iter()
+            .map(|d| st.query_row(rusqlite::params![project_id, d], |r| r.get(0)))
+            .collect()
     }
 
     /// Token totals per project. `day = None` → all time.

@@ -2,6 +2,7 @@
 // Time is explicit (ms) so replay/freeze frames are deterministic.
 import type { AgentEvent, ToolCategory } from "../types";
 import { findPath, key, nearestFree, type Tile } from "./path";
+import type { IconName } from "./pixelFont";
 import { blockedTiles, ROOM_H, ROOM_W, STATIONS, stationFor, type Station } from "./room";
 
 export type Dir = "NE" | "NW" | "SE" | "SW";
@@ -19,6 +20,30 @@ export type Anim =
   | "error"
   | "drink"
   | "wave";
+
+export type Balloon = { icon: IconName; text: string; since: number; sticky: boolean };
+export type AlertKind = "stuck" | "errors";
+
+/** Seconds a balloon shows its text before shrinking to the icon (§5.5). */
+export const BALLOON_FULL_MS = 3000;
+
+export function iconFor(category: ToolCategory): IconName {
+  const m: Partial<Record<ToolCategory, IconName>> = {
+    read: "read",
+    search: "search",
+    edit: "edit",
+    shell: "shell",
+    test: "test",
+    git: "git",
+    install: "install",
+    web: "web",
+    mcp: "mcp",
+    agent: "agent",
+    skill: "skill",
+    task: "task",
+  };
+  return m[category] ?? "other";
+}
 
 type Mode = "walking" | "working" | "desk" | "error" | "coffee" | "leaving";
 
@@ -42,6 +67,16 @@ export type Character = {
   until: number | null;
   idleSince: number | null;
   gone: boolean;
+  balloon: Balloon | null;
+  alert: { kind: AlertKind; text: string; since: number } | null;
+  /** When the current activity started (for "waiting for 3 min"). */
+  since: number;
+  /** Short description of the current job (tool summary, "düşünüyor"…). */
+  job: string;
+  /** Last Stop (finished turn), for the "Bitti" group. */
+  doneAt: number | null;
+  /** Last tool failure, for the "Takılı / hata" group. */
+  failAt: number | null;
 };
 
 export type TraceEntry = { ts: number; sessionId: string; projectId: string; text: string };
@@ -169,16 +204,27 @@ export class CharacterSim {
     }
     const c = this.ensure(e);
     if (c.mode === "leaving") return;
-    if (e.kind !== "permission_wait" && e.kind !== "notification") c.waiting = false;
+    if (c.waiting && e.kind !== "permission_wait" && e.kind !== "notification") {
+      // permission answered: the sticky "Onay: …" balloon turns into a normal one and shrinks
+      c.waiting = false;
+      if (c.balloon?.sticky) {
+        const text = c.balloon.text.replace(/^Onay: /, "");
+        c.balloon = { ...c.balloon, text, sticky: false, since: this.t };
+        c.job = text;
+      }
+    }
+    if (e.kind !== "notification") c.doneAt = null;
     switch (e.kind) {
       case "prompt":
         c.idleSince = null;
+        this.say(c, "think", "düşünüyor");
         this.goDesk(c, "sit_type");
         break;
       case "tool_start": {
         c.idleSince = null;
         c.toolDone = false;
         const cat = e.tool?.category ?? "other";
+        this.say(c, iconFor(cat), e.tool?.summary || e.tool?.name || "");
         if (cat === "edit") this.goDesk(c, "sit_type", "working");
         else
           this.goStation(c, stationFor(cat, e.tool?.summary ?? "", this.overrides), animFor(cat));
@@ -190,21 +236,32 @@ export class CharacterSim {
         break;
       case "tool_fail":
       case "api_error":
+        c.failAt = this.t;
+        this.say(c, "bolt", e.kind === "api_error" ? "API hatası" : "hata");
         this.fail(c);
         break;
-      case "permission_wait":
+      case "permission_wait": {
         c.waiting = true;
+        const what = e.tool?.summary || e.tool?.name;
+        this.say(c, "hand", what ? `Onay: ${what}` : "Onay bekliyor", true);
         this.stopAtTile(c);
         break;
+      }
       case "idle":
         c.idleSince = this.t;
+        c.doneAt = this.t;
+        c.balloon = null;
+        c.job = "bitti";
+        c.since = this.t;
         this.goDesk(c, "sit");
         break;
       case "interrupt":
+        c.balloon = null;
         this.goDesk(c, "sit");
         break;
       case "compact_start":
         c.toolDone = false;
+        this.say(c, "compact", "bağlam sıkıştırılıyor");
         this.goStation(c, WHITEBOARD, "write_board");
         break;
       case "compact_end":
@@ -250,7 +307,16 @@ export class CharacterSim {
           this.t = to;
           break;
         }
-        this.t = Math.max(this.t, nd);
+        if (nd <= this.t) {
+          // an overdue deadline that cannot fire yet (e.g. waiting for the user): don't spin
+          this.fireTimers();
+          if (this.nextDeadline() === nd) {
+            this.t = to;
+            break;
+          }
+          continue;
+        }
+        this.t = nd;
       }
       this.fireTimers();
     }
@@ -306,6 +372,7 @@ export class CharacterSim {
         this.t >= c.idleSince + COFFEE_AFTER_MS
       ) {
         c.idleSince = null;
+        c.job = "kahve molası";
         this.goTo(c, COFFEE.access, {
           mode: "coffee",
           anim: "drink",
@@ -374,6 +441,12 @@ export class CharacterSim {
       until: null,
       idleSince: null,
       gone: false,
+      balloon: null,
+      alert: null,
+      since: this.t,
+      job: "",
+      doneAt: null,
+      failAt: null,
     };
     const used = new Set(
       this.list()
@@ -413,6 +486,41 @@ export class CharacterSim {
       place: PLACE[s.kind] ?? s.id,
       face: faceTile(s),
     });
+  }
+
+  private say(c: Character, icon: IconName, text: string, sticky = false) {
+    c.balloon = { icon, text, since: this.t, sticky };
+    c.job = text;
+    c.since = this.t;
+  }
+
+  /** Watchdog alert from the backend (§5.7.3): ❓ stuck, ⚠️ error streak, or clear. */
+  setAlert(sessionId: string, kind: AlertKind | "clear", text: string, ts: number) {
+    const c = this.chars.get(sessionId);
+    if (!c) return;
+    this.sync(ts);
+    c.alert = kind === "clear" ? null : { kind, text, since: this.t };
+  }
+
+  /** What the balloon shows now: alert > permission > latest activity. Null = none. */
+  balloonOf(c: Character): (Balloon & { full: boolean; pulse: boolean }) | null {
+    if (c.alert) {
+      const icon: IconName = c.alert.kind === "stuck" ? "question" : "warn";
+      return {
+        icon,
+        text: c.alert.text,
+        since: c.alert.since,
+        sticky: true,
+        full: true,
+        pulse: true,
+      };
+    }
+    const b = c.balloon;
+    if (!b || c.mode === "leaving") return null;
+    if (c.mode === "coffee")
+      return { icon: "coffee", text: "", since: b.since, sticky: false, full: false, pulse: false };
+    const full = b.sticky || this.t - b.since < BALLOON_FULL_MS;
+    return { ...b, full, pulse: b.sticky && c.waiting };
   }
 
   private startLinger(c: Character) {

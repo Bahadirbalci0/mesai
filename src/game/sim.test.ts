@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ToolCategory } from "../types";
-import { CharacterSim, COFFEE_AFTER_MS } from "./sim";
+import { BALLOON_FULL_MS, CharacterSim, COFFEE_AFTER_MS } from "./sim";
 import { STATIONS } from "./room";
 
 const acc = (id: string) => STATIONS.find((s) => s.id === id)!.access;
@@ -183,5 +183,54 @@ describe("CharacterSim", () => {
     const c = sim.chars.get("x")!;
     expect({ x: c.x, y: c.y }).toEqual(acc("desk0"));
     expect(sim.animating()).toBe(false);
+  });
+
+  it("does not hang when a deadline is overdue while waiting for permission", () => {
+    const { sim, ev, wait } = setup();
+    ev("session_start");
+    wait(10_000);
+    ev("idle");
+    ev("permission_wait");
+    wait(COFFEE_AFTER_MS * 3); // coffee deadline passes while the hand is raised
+    expect(sim.visibleAnim(sim.chars.get("s1")!)).toBe("raise_hand");
+  });
+
+  it("balloons: text for 3 s then icon only; permission and alerts stay", () => {
+    const { sim, tool, ev, wait } = setup();
+    ev("session_start");
+    wait(10_000);
+    tool("test", "npm test");
+    const c = sim.chars.get("s1")!;
+    expect(sim.balloonOf(c)).toMatchObject({ icon: "test", text: "npm test", full: true });
+    wait(3_100);
+    expect(sim.balloonOf(c)!.full).toBe(false);
+    ev("permission_wait", { tool: { name: "Bash", category: "git", summary: "git push" } });
+    wait(60_000);
+    expect(sim.balloonOf(c)).toMatchObject({ icon: "hand", full: true, pulse: true });
+    sim.setAlert("s1", "stuck", "Read 3 dk sürüyor", sim.now);
+    expect(sim.balloonOf(c)).toMatchObject({ icon: "question", full: true });
+    sim.setAlert("s1", "clear", "", sim.now);
+    expect(sim.balloonOf(c)!.icon).toBe("hand");
+  });
+
+  it("answered permission drops the sticky balloon", () => {
+    const sim = new CharacterSim();
+    const t0 = 1_000_000;
+    const ev = (kind: string, extra: Record<string, unknown>, ts: number) =>
+      sim.apply({ kind, sessionId: "p1", projectId: "p", ...extra } as never, ts);
+    ev("session_start", {}, t0);
+    ev(
+      "permission_wait",
+      { tool: { name: "Bash", category: "git", summary: "git push" } },
+      t0 + 1000,
+    );
+    const c = sim.chars.get("p1")!;
+    expect(sim.balloonOf(c)).toMatchObject({ icon: "hand", text: "Onay: git push", pulse: true });
+    ev("tool_ok", { tool: { name: "Bash", category: "git", summary: "git push" } }, t0 + 5000);
+    expect(c.waiting).toBe(false);
+    expect(sim.balloonOf(c)).toMatchObject({ text: "git push", sticky: false, pulse: false });
+    expect(c.job).toBe("git push");
+    sim.advance(t0 + 5000 + BALLOON_FULL_MS + 10);
+    expect(sim.balloonOf(c)?.full).toBe(false);
   });
 });
