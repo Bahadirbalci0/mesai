@@ -1,0 +1,132 @@
+import { useCallback, useEffect, useState } from "react";
+import { inTauri, invoke } from "../bridge";
+import { clock } from "../format";
+
+type HookStatus = {
+  settingsPath: string;
+  port?: number;
+  installedCount: number;
+  expectedCount: number;
+  installedOtherPort: number;
+  tokenEnvOk: boolean;
+  lastHookEventAt?: number;
+  error?: string;
+};
+
+type Preview = { path: string; exists: boolean; diff: string; changed: boolean };
+
+export function HookSettings({ onClose }: { onClose: () => void }) {
+  const [status, setStatus] = useState<HookStatus | null>(null);
+  const [preview, setPreview] = useState<{ install: boolean; p: Preview } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    invoke<HookStatus>("hooks_status").then(setStatus, (e) => setMsg(String(e)));
+  }, []);
+  useEffect(() => {
+    if (inTauri) load();
+  }, [load]);
+
+  const showPreview = (install: boolean) => {
+    setMsg(null);
+    invoke<Preview>("hooks_preview", { install }).then(
+      (p) => setPreview({ install, p }),
+      (e) => setMsg(String(e)),
+    );
+  };
+
+  const apply = () => {
+    if (!preview) return;
+    setBusy(true);
+    invoke<string>("hooks_apply", { install: preview.install })
+      .then(setMsg, (e) => setMsg(`Hata: ${e}`))
+      .finally(() => {
+        setBusy(false);
+        setPreview(null);
+        load();
+      });
+  };
+
+  const installed = status && status.installedCount === status.expectedCount;
+
+  return (
+    <div className="debug settings" data-testid="hook-settings">
+      <h2>
+        Claude Code bağlantısı <button onClick={onClose}>Kapat</button>
+      </h2>
+      {!inTauri && <p>Yalnızca masaüstü uygulamasında çalışır.</p>}
+      {status && (
+        <table>
+          <tbody>
+            <tr>
+              <td>Durum</td>
+              <td>
+                {installed
+                  ? "Hook'lar kurulu ✓"
+                  : `Kurulu değil (${status.installedCount}/${status.expectedCount})`}
+              </td>
+            </tr>
+            <tr>
+              <td>Sunucu portu</td>
+              <td>{status.port ?? "çalışmıyor"} (yalnızca 127.0.0.1)</td>
+            </tr>
+            <tr>
+              <td>Token ortam değişkeni</td>
+              <td>{status.tokenEnvOk ? "ayarlı ✓" : "ayarlı değil"}</td>
+            </tr>
+            <tr>
+              <td>Son hook olayı</td>
+              <td>{status.lastHookEventAt ? clock(status.lastHookEventAt) : "-"}</td>
+            </tr>
+            <tr>
+              <td>Ayar dosyası</td>
+              <td className="mono">{status.settingsPath}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+      {status && status.installedOtherPort > 0 && (
+        <p className="warn">⚠ Hook'lar farklı bir porta kurulu. Yeniden kurarak güncelle.</p>
+      )}
+      {status?.error && <p className="warn">⚠ {status.error}</p>}
+      <div className="row">
+        <button onClick={() => showPreview(true)}>Hook'ları kur…</button>
+        <button onClick={() => showPreview(false)}>Hook'ları kaldır…</button>
+      </div>
+      {preview && (
+        <>
+          <h3>
+            Önizleme: {preview.install ? "kurulum" : "kaldırma"} — {preview.p.path}
+          </h3>
+          {preview.p.changed ? (
+            <>
+              <p className="muted">
+                Önce yedek alınır (settings.json.ajan-ofisi-yedek-…). Diğer ayarlara dokunulmaz.
+              </p>
+              <pre className="diff">
+                {preview.p.diff.split("\n").map((l, i) => (
+                  <div
+                    key={i}
+                    className={l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : ""}
+                  >
+                    {l}
+                  </div>
+                ))}
+              </pre>
+              <div className="row">
+                <button disabled={busy} onClick={apply}>
+                  Onayla ve yaz
+                </button>
+                <button onClick={() => setPreview(null)}>Vazgeç</button>
+              </div>
+            </>
+          ) : (
+            <p>Değişiklik yok.</p>
+          )}
+        </>
+      )}
+      {msg && <p className="msg">{msg}</p>}
+    </div>
+  );
+}

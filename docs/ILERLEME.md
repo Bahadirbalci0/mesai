@@ -4,7 +4,7 @@
 |---|---|---|
 | 0 | tamamlandı ✅ | Tauri 2 + Vite + React 19 + TS + PixiJS 8 iskeleti, lint/test, MCP'ler, GitHub reposu |
 | 1 | tamamlandı ✅ | JSONL keşif/parser, SQLite, geri doldurma, artımlı izleyici, token tekilleştirme, debug ekranı |
-| 2 | başlamadı | |
+| 2 | tamamlandı ✅ | axum hook alıcı, token, normalizasyon, tekilleştirme, installer (önizleme/yedek/kur/kaldır), Bağlantı ekranı |
 | 3 | başlamadı | |
 | 4 | başlamadı | |
 | 5 | başlamadı | |
@@ -27,5 +27,17 @@
 - ✅ Token toplamları testle doğrulandı: `ingest::tests::token_totals_match_independent_script` değerleri bağımsız `tools/fixtures/expected_tokens.py` ile birebir aynı (105 mesaj, girdi 304, çıktı 111 222, cache yazma 376 088, cache okuma 12 829 768).
 - ✅ Fixture'lar gerçek dosyalardan `tools/fixtures/sanitize_transcript.py` ile temizlenerek üretildi (ev3d + visual-qa subagent'ı, Signify) + elle yazılmış uç durum fixture'ı (bozuk satır, bilinmeyen tür, yeni skill/MCP/araç adı).
 
+## Faz 2 kabul kontrolü
+- ✅ Kullanıcı onayıyla kuruldu: yedek `~/.claude/settings.json.ajan-ofisi-yedek-20261214-190006`, 16/16 handler, `AJAN_OFISI_TOKEN` `setx` ile ayarlı.
+- ✅ Yeni bir `claude -p` oturumunun hook olayları (UserPromptSubmit, StopFailure, SessionEnd) sunucuya düştü ve kaydedildi.
+- ✅ Gecikme: sunucu yanıtı ~2 ms; olay alındığı anda kaydedilip `agent-events` ile gönderiliyor. curl başlatma dahil gönderim→kayıt 118–178 ms (< 200 ms).
+- ✅ Kaldırma sonrası `settings.json` kurulum öncesiyle **bayt bayt aynı** (`cmp`), sonra yeniden kuruldu.
+- ✅ Güvenlik: yalnızca 127.0.0.1, token'sız/yanlış token → 401, gövde > 256 KB → 413 (testli). Installer testleri: boş dosya, başka hook'lar, bozuk JSON (yazmaz), iki kez kurma, port değişimi, kaldırma.
+- ⚠️ "Uygulama kapalıyken hiç yavaşlamaz": **karşılanmıyor**, aşağıdaki açık soruna bakın.
+- ⚠️ Gerçek oturumda araç çağrısı (PreToolUse) uçtan uca denenemedi: CLI'daki `claude` girişinin süresi dolmuş. Aynı yol sentetik PreToolUse ile doğrulandı.
+- ⚠️ Bağlantı ekranı ekran görüntüsüyle görülemedi (ekran kilitliydi); aynı komutlar `hooks-cli` ile doğrulandı.
+
 ## Açık sorunlar
+- **Uygulama kapalıyken gecikme (Faz 2, önemli):** Bu Windows'ta kapalı bir yerel porta TCP bağlantısı hemen reddedilmiyor, ~2,0–2,2 sn sürüyor (PowerShell ile ölçüldü). Uygulama kapalıyken her hook, `timeout: 2` sınırına kadar bekletiyor; PreToolUse her araç çağrısını ~2 sn geciktirebilir. Seçenekler: (a) uygulama kapanırken hook'ları otomatik kaldırıp açılışta yeniden kurmak (önizleme kuralı gereği kullanıcı bir kez açıkça izin vermeli), (b) yalnızca uygulama açıkken kullanmak ve kapatmadan önce "Hook'ları kaldır", (c) çok küçük sürekli çalışan bir dinleyici. Karar kullanıcıda.
+- Test sırasında uygulama veritabanına `lat` ve `hooktest` adlı sahte proje kayıtları düştü (zararsız; ileride temizlenebilir).
 - Context7 eklentisi (`plugin:context7`) kimlik doğrulama istiyor; proje kapsamlı `context7` HTTP sunucusu ve `ctx7` CLI çalışıyor.

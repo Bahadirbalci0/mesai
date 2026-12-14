@@ -10,3 +10,9 @@
 - **Faz 1 — Olay kimliği:** Transcript olaylarının id'si deterministik (`t:<oturum>:<uuid>:<blok>`), böylece dosya yeniden okunursa olay çoğalmaz. Hook olayları ulid kullanacak.
 - **Faz 1 — Geri doldurma:** Tüm dosyalar okunur; token her zaman kaydedilir, olaylar yalnızca son 24 saat için. Olaylar 30 günden eski olunca silinir.
 - **Faz 1 — Aktif oturum:** Son olaydan sonra 30 dk (hayalet oturum eşiği) içinde ve `session_end` almamış oturum.
+- **Faz 2 — Interrupt:** Resmi hook olayları listesinde (code.claude.com/docs/en/hooks) `Interrupt` yok; ayarlara yazılmıyor. Normalizer bilinirse yine işler.
+- **Faz 2 — Matcher:** `"matcher": "*"` yalnızca araç olaylarına (PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest) ekleniyor; diğerleri matcher desteklemiyor.
+- **Faz 2 — Yanıt:** Sunucu her hook'a hemen boş 200 döner (karar yok), işleme ayrı iş parçacığında yapılır. Böylece veritabanı kilidi Claude Code'u bekletmez.
+- **Faz 2 — Tekilleştirme:** Hook olayları önceliklidir. Transcript olayı (a) 5 sn içinde aynı oturum+tür+tool_use_id için hook geldiyse, (b) oturumdan son 10 dk içinde herhangi bir hook geldiyse atılır (transcript satırı çoğu zaman hook'tan önce yazıldığı için tek başına (a) yetmez). Token her zaman transcript'ten gelir.
+- **Faz 2 — JSON sırası:** `serde_json` `preserve_order` ile; kaldırma sonrası dosya bayt bayt aynı kalıyor.
+- **Faz 2 — hooks-cli:** `src-tauri/src/bin/hooks-cli.rs` (status / preview-install / install / preview-uninstall / uninstall / recent) uygulamanın veritabanındaki port ve token'ı kullanır. Geliştirme ve doğrulama içindir.

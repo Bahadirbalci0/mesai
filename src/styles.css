@@ -79,3 +79,39 @@ canvas {
 .toolbar button.on {
   background: #3a4466;
 }
+.settings .row {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+.settings button,
+.debug h2 button {
+  background: #262b44;
+  color: #e8e8f0;
+  border: 1px solid #3a4466;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.settings button:disabled {
+  opacity: 0.5;
+}
+.diff {
+  background: #0f0d18;
+  padding: 8px;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  max-height: 50vh;
+  overflow: auto;
+}
+.diff .add {
+  color: #63c74d;
+}
+.diff .del {
+  color: #e43b44;
+}
+.warn {
+  color: #feae34;
+}
+.msg {
+  color: #fee761;
+}

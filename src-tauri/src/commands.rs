@@ -42,3 +42,27 @@ pub fn get_debug_snapshot(state: tauri::State<'_, AppState>) -> Result<DebugSnap
             .load(std::sync::atomic::Ordering::SeqCst),
     })
 }
+
+#[tauri::command]
+pub fn hooks_status(
+    state: tauri::State<'_, AppState>,
+) -> Result<crate::hooks_ops::HookStatus, String> {
+    let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
+    Ok(crate::hooks_ops::status(&ing.db))
+}
+
+#[tauri::command]
+pub fn hooks_preview(
+    state: tauri::State<'_, AppState>,
+    install: bool,
+) -> Result<crate::hooks_installer::Preview, String> {
+    let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
+    crate::hooks_ops::preview(&ing.db, install)
+}
+
+/// Writes ~/.claude/settings.json. The UI only calls this after the user saw the preview.
+#[tauri::command]
+pub fn hooks_apply(state: tauri::State<'_, AppState>, install: bool) -> Result<String, String> {
+    let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
+    crate::hooks_ops::apply(&ing.db, install)
+}

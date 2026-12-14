@@ -2,6 +2,10 @@ pub mod commands;
 pub mod db;
 pub mod dedup;
 pub mod events;
+pub mod hook_normalize;
+pub mod hook_server;
+pub mod hooks_installer;
+pub mod hooks_ops;
 pub mod ingest;
 pub mod projects;
 pub mod transcript;
@@ -23,7 +27,46 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let db = db::Db::open(&data_dir.join("ajan-ofisi.db"))?;
+            let mut hook_rx = None;
+            let token = hooks_ops::ensure_token(&db);
+            let preferred = hooks_ops::stored_port(&db);
+            match hook_server::bind_first_free(preferred) {
+                Some((listener, port)) => {
+                    let _ = db.set_setting("hook_port", &port.to_string());
+                    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+                    let st = hook_server::ServerState {
+                        token: Arc::new(token),
+                        tx,
+                    };
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(e) = hook_server::serve(listener, st).await {
+                            eprintln!("hook server stopped: {e}");
+                        }
+                    });
+                    hook_rx = Some(rx);
+                }
+                None => eprintln!("no free port in 47821-47830; hooks disabled"),
+            }
             let ingestor = Arc::new(Mutex::new(ingest::Ingestor::new(db)));
+            if let Some(mut rx) = hook_rx.take() {
+                let ing = ingestor.clone();
+                let h = app.handle().clone();
+                std::thread::spawn(move || {
+                    while let Some((ts, v)) = rx.blocking_recv() {
+                        let id = ulid::Ulid::generate().to_string();
+                        let Some(e) = hook_normalize::normalize_hook(&v, ts, id) else {
+                            continue;
+                        };
+                        let stored = ing
+                            .lock()
+                            .ok()
+                            .and_then(|mut g| g.store_event(e).ok().flatten());
+                        if let Some(e) = stored {
+                            let _ = h.emit("agent-events", vec![e]);
+                        }
+                    }
+                });
+            }
             let backfill_done = Arc::new(AtomicBool::new(false));
             app.manage(AppState {
                 ingestor: ingestor.clone(),
@@ -53,7 +96,12 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::get_debug_snapshot])
+        .invoke_handler(tauri::generate_handler![
+            commands::get_debug_snapshot,
+            commands::hooks_status,
+            commands::hooks_preview,
+            commands::hooks_apply
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

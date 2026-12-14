@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { Application } from "pixi.js";
 import { createPixiApp } from "./game/pixiSetup";
 import { DebugPanel } from "./ui/DebugPanel";
+import { HookSettings } from "./ui/HookSettings";
 
 export default function App() {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [showDebug, setShowDebug] = useState(true);
+  const [panel, setPanel] = useState<"debug" | "hooks" | null>("debug");
 
   useEffect(() => {
     let app: Application | null = null;
@@ -29,11 +30,21 @@ export default function App() {
     <>
       <div ref={hostRef} style={{ position: "absolute", inset: 0 }} />
       <div className="toolbar">
-        <button className={showDebug ? "on" : ""} onClick={() => setShowDebug((v) => !v)}>
+        <button
+          className={panel === "debug" ? "on" : ""}
+          onClick={() => setPanel((p) => (p === "debug" ? null : "debug"))}
+        >
           Debug
         </button>
+        <button
+          className={panel === "hooks" ? "on" : ""}
+          onClick={() => setPanel((p) => (p === "hooks" ? null : "hooks"))}
+        >
+          ⚙ Bağlantı
+        </button>
       </div>
-      {showDebug && <DebugPanel />}
+      {panel === "debug" && <DebugPanel />}
+      {panel === "hooks" && <HookSettings onClose={() => setPanel(null)} />}
     </>
   );
 }
