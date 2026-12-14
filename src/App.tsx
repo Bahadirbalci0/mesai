@@ -1,9 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Application } from "pixi.js";
 import { createPixiApp } from "./game/pixiSetup";
+import { DebugPanel } from "./ui/DebugPanel";
 
 export default function App() {
   const hostRef = useRef<HTMLDivElement>(null);
+  const [showDebug, setShowDebug] = useState(true);
 
   useEffect(() => {
     let app: Application | null = null;
@@ -23,5 +25,15 @@ export default function App() {
     };
   }, []);
 
-  return <div ref={hostRef} style={{ position: "absolute", inset: 0 }} />;
+  return (
+    <>
+      <div ref={hostRef} style={{ position: "absolute", inset: 0 }} />
+      <div className="toolbar">
+        <button className={showDebug ? "on" : ""} onClick={() => setShowDebug((v) => !v)}>
+          Debug
+        </button>
+      </div>
+      {showDebug && <DebugPanel />}
+    </>
+  );
 }

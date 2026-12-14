@@ -19,3 +19,63 @@ canvas {
   image-rendering: pixelated;
   display: block;
 }
+
+.debug {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(720px, 60vw);
+  overflow: auto;
+  padding: 12px 16px;
+  background: rgba(24, 20, 37, 0.94);
+  border-left: 2px solid #3a4466;
+}
+.debug h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.debug h3 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+  color: #fee761;
+}
+.debug table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.debug td,
+.debug th {
+  padding: 2px 6px;
+  text-align: left;
+  border-bottom: 1px solid #262b44;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+.debug .muted {
+  color: #8b9bb4;
+  margin: 0;
+}
+.mono {
+  font-family: Consolas, monospace;
+}
+.toolbar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  gap: 6px;
+  z-index: 10;
+}
+.toolbar button {
+  background: #262b44;
+  color: #e8e8f0;
+  border: 1px solid #3a4466;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.toolbar button.on {
+  background: #3a4466;
+}
