@@ -39,6 +39,31 @@ fn main() {
                 .map(|r| serde_json::to_string_pretty(&r).unwrap())
                 .map_err(|e| e.to_string())
         }
+        // phase + git boards of every project, read directly (no app needed)
+        "boards" => {
+            let out: Vec<_> = db
+                .projects()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|p| !p.root.is_empty())
+                .map(|p| ajan_ofisi_lib::boards::read_board(&p.id, std::path::Path::new(&p.root)))
+                .collect();
+            Ok(serde_json::to_string_pretty(&out).unwrap())
+        }
+        // gazette <day> [print]: show the stored issue, or (re)print it first
+        "gazette" => {
+            let day = std::env::args().nth(2).unwrap_or_else(|| {
+                ajan_ofisi_lib::db::local_day(chrono::Utc::now().timestamp_millis())
+            });
+            let issue = if std::env::args().nth(3).as_deref() == Some("print") {
+                ajan_ofisi_lib::gazette::print(&path, &day)
+            } else {
+                ajan_ofisi_lib::gazette::load(&db, &day)
+            };
+            issue
+                .map(|i| serde_json::to_string_pretty(&i).unwrap())
+                .ok_or_else(|| format!("{day} için gazete yok"))
+        }
         _ => Err(format!("bilinmeyen komut: {cmd}")),
     };
     match res {

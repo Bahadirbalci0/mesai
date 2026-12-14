@@ -172,10 +172,48 @@ fn contains_word(hay: &str, word: &str) -> bool {
 }
 
 /// Classify a shell command (§4).
+/// Command segments before any heredoc body, split at `&&`, `||`, `;`, `|` and newlines.
+fn segments(c: &str) -> impl Iterator<Item = Vec<&str>> {
+    let head = c.split("<<").next().unwrap_or("");
+    head.split(['\n', ';', '|', '&'])
+        .map(|s| {
+            s.split_whitespace()
+                // env assignments and wrappers in front of the program
+                .skip_while(|w| w.contains('=') || ["npx", "exec", "time", "env"].contains(w))
+                .collect::<Vec<_>>()
+        })
+        .filter(|w| !w.is_empty())
+}
+
+/// Does this segment run a test runner (not merely mention one)?
+fn is_test_run(w: &[&str]) -> bool {
+    let at = |i: usize| w.get(i).copied().unwrap_or("");
+    let runner = |x: &str| {
+        ["vitest", "jest", "pytest", "mocha", "ava"].contains(&x)
+            || x == "test"
+            || x.starts_with("test:")
+    };
+    match at(0) {
+        "vitest" | "jest" | "pytest" | "mocha" => true,
+        "playwright" => at(1) == "test",
+        "cargo" => ["test", "nextest"].contains(&at(1)),
+        "go" | "dotnet" | "mvn" | "gradle" | "./gradlew" | "deno" => at(1) == "test",
+        "python" | "python3" | "py" => at(1) == "-m" && at(2) == "pytest",
+        "npm" | "pnpm" | "yarn" | "bun" => {
+            let i = if at(1) == "run" || at(1) == "exec" {
+                2
+            } else {
+                1
+            };
+            runner(at(i)) || (at(i) == "playwright" && at(i + 1) == "test")
+        }
+        _ => false,
+    }
+}
+
 pub fn classify_command(cmd: &str) -> ToolCategory {
     let c = cmd.to_lowercase();
-    let test_words = ["test", "vitest", "jest", "pytest", "playwright"];
-    if test_words.iter().any(|w| contains_word(&c, w)) || c.contains("cargo test") {
+    if segments(&c).any(|seg| is_test_run(&seg)) {
         return ToolCategory::Test;
     }
     // first command segment (skip `cd x &&`)
@@ -309,6 +347,26 @@ mod tests {
             ToolCategory::Install
         );
         assert_eq!(c("Bash", json!({"command": "ls -la"})), ToolCategory::Shell);
+        // only real test runs count, not scripts that mention a runner
+        for (cmd, cat) in [
+            ("cd x && pnpm vitest run src/a.test.ts", ToolCategory::Test),
+            ("npx playwright test tests/e2e", ToolCategory::Test),
+            ("pnpm test:e2e 2>&1 | tail", ToolCategory::Test),
+            ("cd src-tauri && cargo test usage", ToolCategory::Test),
+            ("python -m pytest -q", ToolCategory::Test),
+            ("node shot.tmp.mjs", ToolCategory::Shell),
+            (
+                "python - <<'EOF'\nfrom playwright.sync_api import x\nEOF",
+                ToolCategory::Shell,
+            ),
+            ("grep -n test src/a.rs", ToolCategory::Shell),
+            (
+                "cat > t.mjs <<'EOF'\nimport { test } from '@playwright/test'\nEOF",
+                ToolCategory::Shell,
+            ),
+        ] {
+            assert_eq!(classify_command(cmd), cat, "{cmd}");
+        }
         assert_eq!(
             c("Bash", json!({"command": "cat latest.txt"})),
             ToolCategory::Shell

@@ -4,6 +4,7 @@ import { buildingSize, LOBBY_H, layoutBuilding, type PlacedRoom, type RoomInfo }
 import { type Camera, fit, pan, zoomAt } from "./camera";
 import { drawCharacter, frameAt, lookFor } from "./characterArt";
 import { formatTokens } from "../format";
+import type { Board, Celebration } from "../boards";
 import { ambientTint, roomLightsOn } from "./daynight";
 import { footprintDepth, toScreen, toTile, WALL_TILES, TILE_H } from "./iso";
 import { C, hashColor } from "./palette";
@@ -11,7 +12,13 @@ import { ellipsize, measure } from "./pixelFont";
 import {
   drawAgentLabel,
   drawBalloon,
+  drawBanner,
+  drawBell,
   drawBin,
+  drawConfetti,
+  drawNewsStand,
+  drawProjectBoard,
+  drawRocket,
   drawTokenBoard,
   drawPaper,
   drawBuildingFloor,
@@ -34,7 +41,13 @@ export type Selection =
   | { type: "char"; sessionId: string }
   | { type: "room"; projectId: string }
   | { type: "paper"; agentType: string; text: string }
+  | { type: "board"; projectId: string }
+  | { type: "gazette" }
   | null;
+
+/** How long each celebration plays (ms). */
+export const CELEBRATION_MS = { commit: 2500, push: 3500, phase_done: 5000 } as const;
+const DESK_STATIONS = STATIONS.filter((s) => s.kind === "desk");
 
 const ROOM_COLORS = [C.blue, C.green, C.rust, C.plum, C.forest, C.wood, C.pink, C.deepTeal];
 
@@ -73,6 +86,12 @@ export class OfficeScene {
   private bins = new Map<string, { g: Graphics; drawn: string; sessionId: string }>();
   private boards = new Map<string, { g: Graphics; drawn: string }>();
   private jitterTimer = 0;
+  /** Phase + git boards per room (§5.7.4–5.7.5), celebrations, the lobby newspaper stand. */
+  private projectBoards = new Map<string, Board>();
+  private boardViews = new Map<string, { g: Graphics; key: string }>();
+  private effects: (Celebration & { id: number; g: Graphics | null; drawn: string })[] = [];
+  private effectSeq = 0;
+  private stand: Graphics | null = null;
   /** Tooltip for things under the mouse that are not characters (bin). */
   onTooltip: ((text: string | null, x: number, y: number) => void) | null = null;
   /** 0 = every animation frame; otherwise a frame budget in ms (mini window: 66 ≈ 15 fps). */
@@ -144,6 +163,8 @@ export class OfficeScene {
     this.paperViews.clear();
     this.bins.clear();
     this.boards.clear();
+    this.boardViews.clear();
+    for (const e of this.effects) e.g = null;
     this.lines = new Graphics();
     this.lines.label = "team-lines";
     this.overlayLayer.addChild(this.lines);
@@ -153,6 +174,13 @@ export class OfficeScene {
     const size = buildingSize(Math.max(1, this.placed.length));
     this.floorLayer.addChild(drawBuildingFloor(size.w, size.h, LOBBY_H));
     this.overlayLayer.addChild(lobbySign(size.w));
+    this.stand = new Graphics();
+    this.stand.label = "gazette-stand";
+    drawNewsStand(this.stand);
+    const sp = toScreen(2.5, 2.5);
+    this.stand.position.set(Math.round(sp.x), Math.round(sp.y));
+    this.stand.zIndex = 5 * 100;
+    this.objectLayer.addChild(this.stand);
     for (const r of this.placed) {
       const tint = hashColor(r.id, ROOM_COLORS);
       const shell = drawRoomShell(r.ox, r.oy, C.sand, C.tan, C.steel);
@@ -195,9 +223,11 @@ export class OfficeScene {
       return;
     }
     const now = this.clock();
+    // read before drawing: if the lines were drawn mid-fade, this keeps one more frame coming
+    const fading = this.linesFading();
     sim.advance(now);
     if (this.syncChars(now)) this.renderNow();
-    if ((!this.frozen && sim.animating()) || this.linesFading()) {
+    if ((!this.frozen && (sim.animating() || this.effectsActive(now))) || fading) {
       if (this.frameMs > 0)
         window.setTimeout(() => requestAnimationFrame(this.frame), this.frameMs);
       else requestAnimationFrame(this.frame);
@@ -272,6 +302,8 @@ export class OfficeScene {
     if (this.syncPapers(sim, rooms)) changed = true;
     if (this.syncBins(sim, rooms)) changed = true;
     if (this.syncBoards(rooms)) changed = true;
+    if (this.syncProjectBoards(rooms)) changed = true;
+    if (this.syncEffects(rooms, now)) changed = true;
     if (this.syncLines(sim)) changed = true;
     for (const [id, b] of this.balloons) {
       const c = sim.chars.get(id);
@@ -540,6 +572,152 @@ export class OfficeScene {
     return changed;
   }
 
+  setBoards(rows: Board[]) {
+    this.projectBoards = new Map(rows.map((b) => [b.projectId, b]));
+    this.wake();
+  }
+
+  /** Commit: desk bell + confetti; push: rocket (the sim raises arms); phase done: banner + confetti. */
+  celebrate(c: Celebration) {
+    this.effects.push({ ...c, id: ++this.effectSeq, g: null, drawn: "" });
+    this.wake();
+  }
+
+  /** Celebrations still playing (tests / QA). */
+  activeEffects(now = this.clock()): { projectId: string; kind: string; text: string }[] {
+    return this.effects
+      .filter((e) => now >= e.ts && now - e.ts < CELEBRATION_MS[e.kind])
+      .map(({ projectId, kind, text }) => ({ projectId, kind, text }));
+  }
+
+  private effectsActive(now: number): boolean {
+    return this.effects.some((e) => now - e.ts < CELEBRATION_MS[e.kind]);
+  }
+
+  private syncProjectBoards(rooms: Map<string, PlacedRoom>): boolean {
+    let changed = false;
+    for (const [id, v] of this.boardViews)
+      if (!rooms.has(id)) {
+        v.g.destroy();
+        this.boardViews.delete(id);
+        changed = true;
+      }
+    for (const [id, r] of rooms) {
+      const b = this.projectBoards.get(id);
+      const p = b?.progress ?? null;
+      const gi = b?.git ?? null;
+      const key = JSON.stringify([p?.done, p?.total, gi?.branch, gi?.dirty, gi?.ahead, gi?.behind]);
+      let v = this.boardViews.get(id);
+      if (v && v.key === key) continue;
+      if (!v) {
+        const g = new Graphics();
+        g.label = `project-board:${id}`;
+        // left back wall, from the corner over the low test bench (y 0..3.6)
+        const q = toScreen(r.ox, r.oy + 3.6);
+        g.position.set(Math.round(q.x), Math.round(q.y));
+        this.floorLayer.addChild(g);
+        v = { g, key: "" };
+        this.boardViews.set(id, v);
+      }
+      drawProjectBoard(
+        v.g,
+        p ? { done: p.done, total: p.total } : null,
+        gi ? { branch: gi.branch, dirty: gi.dirty, ahead: gi.ahead, behind: gi.behind } : null,
+      );
+      v.key = key;
+      changed = true;
+    }
+    return changed;
+  }
+
+  private syncEffects(rooms: Map<string, PlacedRoom>, now: number): boolean {
+    let changed = false;
+    const keep: typeof this.effects = [];
+    for (const e of this.effects) {
+      const t = now - e.ts;
+      const r = rooms.get(e.projectId);
+      const over = t >= CELEBRATION_MS[e.kind];
+      if (over || !r || t < 0) {
+        if (e.g) {
+          e.g.destroy();
+          e.g = null;
+          changed = true;
+        }
+        if (!over && t < 0) keep.push(e);
+        continue;
+      }
+      keep.push(e);
+      const step = Math.floor(t / 40);
+      const drawn = `${step}`;
+      if (!e.g) {
+        e.g = new Graphics();
+        e.g.label = `celebrate:${e.kind}:${e.projectId}`;
+        this.overlayLayer.addChild(e.g);
+      }
+      if (drawn === e.drawn) continue;
+      e.drawn = drawn;
+      changed = true;
+      const g = e.g;
+      g.clear();
+      if (e.kind === "commit") {
+        // bell on the desk of a character in the room (first desk otherwise)
+        const c = this.sim
+          ?.list()
+          .find((x) => x.projectId === e.projectId && !x.agentId && x.desk !== null);
+        const d = DESK_STATIONS[c?.desk ?? 0];
+        const q = toScreen(r.ox + d.x + 0.5, r.oy + d.y + 0.5);
+        g.position.set(Math.round(q.x), Math.round(q.y - 10));
+        drawBell(g, t);
+        drawConfetti(g, t, 16, 14, 34);
+      } else if (e.kind === "push") {
+        const q = toScreen(r.ox + ROOM_W / 2, r.oy + ROOM_H / 2);
+        g.position.set(Math.round(q.x), Math.round(q.y - WALL_TILES * TILE_H));
+        drawRocket(g, t, Math.min(90, (t / 1000) ** 2 * 14));
+      } else {
+        const q = toScreen(r.ox + ROOM_W / 2, r.oy + ROOM_H / 2);
+        g.position.set(Math.round(q.x), Math.round(q.y - WALL_TILES * TILE_H));
+        drawConfetti(g, t, 40, 70, 60);
+        drawBanner(g, `FAZ ${e.text} TAMAM!`);
+      }
+    }
+    this.effects = keep;
+    return changed;
+  }
+
+  private hit(g: Graphics | null, wx: number, wy: number): boolean {
+    if (!g) return false;
+    const b = g.getLocalBounds();
+    return wx >= g.x + b.minX && wx <= g.x + b.maxX && wy >= g.y + b.minY && wy <= g.y + b.maxY;
+  }
+
+  /** Phase / git board or the newspaper stand under the mouse. */
+  private wallThingAt(px: number, py: number): Selection {
+    const wx = (px - this.cam.x) / this.cam.zoom;
+    const wy = (py - this.cam.y) / this.cam.zoom;
+    if (this.hit(this.stand, wx, wy)) return { type: "gazette" };
+    for (const [id, v] of this.boardViews)
+      if (v.g.width > 0 && this.hit(v.g, wx, wy)) return { type: "board", projectId: id };
+    return null;
+  }
+
+  private boardTipAt(px: number, py: number): string | null {
+    const s = this.wallThingAt(px, py);
+    if (s?.type === "gazette") return "Ofis Gazetesi: okumak için tıkla";
+    if (s?.type !== "board") return null;
+    const b = this.projectBoards.get(s.projectId);
+    const parts: string[] = [];
+    if (b?.progress) {
+      const p = b.progress;
+      parts.push(`Faz ${p.done}/${p.total} bitti${p.current ? ` · sıradaki: ${p.current}` : ""}`);
+    }
+    if (b?.git) {
+      const g = b.git;
+      const ab = g.upstream ? ` · ↑${g.ahead} ↓${g.behind}` : " · upstream yok";
+      parts.push(`${g.branch} · ${g.dirty} değişiklik${ab}`);
+    }
+    return parts.join(" — ") || null;
+  }
+
   /** Bin under the mouse → "Bağlam: ~%63 (126k / 200k)". */
   private binAt(px: number, py: number): string | null {
     const wx = (px - this.cam.x) / this.cam.zoom;
@@ -638,7 +816,7 @@ export class OfficeScene {
   hoverAt(px: number, py: number) {
     const id = this.charAt(px, py);
     this.setHover(id);
-    this.onTooltip?.(id ? null : this.binAt(px, py), px, py);
+    this.onTooltip?.(id ? null : (this.binAt(px, py) ?? this.boardTipAt(px, py)), px, py);
   }
 
   setHover(id: string | null) {
@@ -702,6 +880,8 @@ export class OfficeScene {
       if (!paper || d < paper.d) paper = { p, d };
     }
     if (paper) return { type: "paper", agentType: paper.p.agentType, text: paper.p.text };
+    const wall = this.wallThingAt(px, py);
+    if (wall) return wall;
     const id = this.charAt(px, py);
     if (id) {
       if (this.frameMs > 0 || matchMedia("(hover: none)").matches) this.pinLines(id);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { clock } from "../format";
 import { getPref, setPref } from "../prefs";
+import { setSoundEnabled } from "../audio";
 
 type HookStatus = {
   settingsPath: string;
@@ -144,6 +145,7 @@ export function HookSettings({ onClose }: { onClose: () => void }) {
       )}
       {msg && <p className="msg">{msg}</p>}
       <Notifications />
+      <GazetteSettings />
       <UsageSettings />
     </div>
   );
@@ -181,6 +183,57 @@ function Notifications() {
           }}
         />
         Hata serisinde (2 dk içinde 3 hata) bildirim göster
+      </label>
+    </>
+  );
+}
+
+/** Gazette print time + notification (§5.7.7), celebration sounds (§5.7.5). */
+function GazetteSettings() {
+  const [time, setTime] = useState("23:00");
+  const [notify, setNotify] = useState(true);
+  const [sound, setSound] = useState(true);
+  useEffect(() => {
+    void getPref("gazette_time", "23:00").then(setTime);
+    void getPref("notify_gazette", "1").then((v) => setNotify(v !== "0"));
+    void getPref("ui_sound", "1").then((v) => setSound(v !== "0"));
+  }, []);
+  return (
+    <>
+      <h3>Gazete ve kutlamalar</h3>
+      <label className="row">
+        Gazete her gün şu saatte basılsın:
+        <input
+          type="time"
+          value={time}
+          onChange={(e) => {
+            setTime(e.target.value);
+            if (/^\d{2}:\d{2}$/.test(e.target.value)) setPref("gazette_time", e.target.value);
+          }}
+        />
+      </label>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={notify}
+          onChange={(e) => {
+            setNotify(e.target.checked);
+            setPref("notify_gazette", e.target.checked ? "1" : "0");
+          }}
+        />
+        Gazete basılınca Windows bildirimi göster
+      </label>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={sound}
+          onChange={(e) => {
+            setSound(e.target.checked);
+            setSoundEnabled(e.target.checked);
+            setPref("ui_sound", e.target.checked ? "1" : "0");
+          }}
+        />
+        Commit zili ve push roketi sesi
       </label>
     </>
   );

@@ -33,6 +33,7 @@ export const FRAMES: Record<Anim, number> = {
   error: 2,
   drink: 4,
   wave: 2,
+  cheer: 2,
 };
 
 export const FPS = 8;
@@ -74,6 +75,10 @@ export function characterRects(look: Look, anim: Anim, frame: number, back: bool
   const arm = (x: number, y: number, h = 5) => out.push([x + shake, y + by, 1, h, C.skin]);
   const f = frame % 2;
   switch (anim) {
+    case "cheer":
+      out.push([-5, -22 + by - f, 1, 10, C.skin], [-6, -23 + by - f, 2, 2, C.skin]);
+      out.push([4, -22 + by - f, 1, 10, C.skin], [4, -23 + by - f, 2, 2, C.skin]);
+      break;
     case "raise_hand":
       arm(-5, -12);
       out.push([4, -22 + by - f, 1, 10, C.skin], [4, -23 + by - f, 2, 2, C.skin]);

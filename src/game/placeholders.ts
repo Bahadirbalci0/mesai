@@ -1,6 +1,14 @@
 // Code-drawn placeholder assets (§6.3): iso boxes, floors, walls. Game logic never depends on these.
 import { Container, Graphics } from "pixi.js";
-import { drawIcon, drawText, ellipsize, type IconName, LINE_H, measure } from "./pixelFont";
+import {
+  drawIcon,
+  drawText,
+  ellipsize,
+  type IconName,
+  LINE_H,
+  measure,
+  textRuns,
+} from "./pixelFont";
 import { HALF_H, HALF_W, TILE_H, WALL_TILES, toScreen } from "./iso";
 import { C } from "./palette";
 import { ROOM_H, ROOM_W, type Station, type StationKind } from "./room";
@@ -258,6 +266,149 @@ export function drawTokenBoard(g: Graphics, text: string) {
   g.rect(x0, -LINE_H - 6, w, LINE_H + 5).fill(C.ink);
   drawText(g, text, x0 + 4, -LINE_H - 4, C.green);
   g.rect(x0 + 2, -2, w - 4, 1).fill(C.greenDark);
+}
+
+// ---------- project boards (§5.7.4–5.7.5) ----------
+
+type Rect = [number, number, number, number, number]; // x, y, w, h, color
+
+/** Draw rects sheared onto the left back wall (2:1 slope: up 1 px every 2 px to the right). */
+function shearLeftWall(g: Graphics, rects: Rect[]) {
+  for (const [x, y, w, h, color] of rects)
+    for (let c = x; c < x + w; c++) g.rect(c, y - Math.floor(c / 2), 1, h).fill(color);
+}
+
+function textRects(text: string, x: number, y: number, color: number): Rect[] {
+  return textRuns(text).map(([rx, ry, w]) => [x + rx, y + ry, w, 1, color]);
+}
+
+export const PROJECT_BOARD_W = 58;
+
+/**
+ * Project board on the left back wall (§5.7.4–5.7.5): "FAZ 8/12" + progress bar on top,
+ * "main ●3 ↑2" below. Either part may be missing. Origin = wall foot under the board's left edge.
+ */
+export function drawProjectBoard(
+  g: Graphics,
+  phase: { done: number; total: number } | null,
+  git: { branch: string; dirty: number; ahead: number; behind: number } | null,
+) {
+  g.clear();
+  const w = PROJECT_BOARD_W;
+  const lines = (phase ? 1 : 0) + (git ? 1 : 0);
+  if (!lines) return;
+  const h = lines * (LINE_H + 2) + 2;
+  const top = -WALL_TILES * TILE_H + 4;
+  const r: Rect[] = [
+    [0, top - 1, w, h + 2, C.outline],
+    [1, top, w - 2, h, C.ink],
+  ];
+  let y = top + 1;
+  if (phase) {
+    const text = `FAZ ${phase.done}/${phase.total}`;
+    r.push(...textRects(text, 3, y, C.white));
+    const bx = 3 + measure(text) + 3;
+    const bw = Math.max(6, w - bx - 3);
+    const fill = phase.total > 0 ? Math.round((bw * phase.done) / phase.total) : 0;
+    r.push([bx, y + 4, bw, 4, C.outline], [bx + 1, y + 5, bw - 2, 2, C.navy]);
+    if (fill > 2)
+      r.push([bx + 1, y + 5, fill - 2, 2, phase.done >= phase.total ? C.yellow : C.green]);
+    y += LINE_H + 2;
+    if (git) r.push([1, y - 1, w - 2, 1, C.slate]);
+  }
+  if (git) {
+    const tail = [
+      git.dirty ? `●${git.dirty}` : "",
+      git.ahead ? `↑${git.ahead}` : "",
+      git.behind ? `↓${git.behind}` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const room = w - 6 - (tail ? measure(tail) + 3 : 0);
+    const text = [ellipsize(git.branch, Math.max(10, room)), tail].filter(Boolean).join(" ");
+    r.push([1, y, 1, LINE_H, C.rust]); // git-orange edge
+    r.push(...textRects(text, 4, y, git.dirty ? C.yellow : C.white));
+  }
+  shearLeftWall(g, r);
+}
+
+/** Newspaper stand in the lobby (§5.7.7). Feet at (0, 0). */
+export function drawNewsStand(g: Graphics) {
+  g.clear();
+  g.rect(-9, -16, 18, 17).fill(C.outline);
+  g.rect(-8, -15, 16, 15).fill(C.wood);
+  g.rect(-8, -15, 16, 2).fill(C.woodDark);
+  // folded papers on the rack
+  g.rect(-6, -12, 6, 7).fill(C.white);
+  g.rect(-6, -12, 6, 1).fill(C.ink);
+  g.rect(-5, -10, 4, 1).fill(C.steel);
+  g.rect(-5, -8, 4, 1).fill(C.steel);
+  g.rect(1, -11, 5, 6).fill(C.sand);
+  g.rect(1, -11, 5, 1).fill(C.ink);
+  g.rect(2, -9, 3, 1).fill(C.steel);
+  // sign
+  g.rect(-10, -22, 20, 7).fill(C.outline);
+  g.rect(-9, -21, 18, 5).fill(C.yellow);
+  g.rect(-7, -19, 14, 1).fill(C.ink);
+}
+
+const CONFETTI = [C.yellow, C.pink, C.sky, C.green, C.white, C.rust];
+
+/** Small falling paper confetti, `t` ms after start, around (0, 0) within `spread` px. */
+export function drawConfetti(g: Graphics, t: number, n: number, spread: number, fall: number) {
+  for (let i = 0; i < n; i++) {
+    const h = (i * 2654435761) >>> 0;
+    const x0 = (h % (spread * 2)) - spread;
+    const delay = (h >>> 8) % 400;
+    const tt = Math.max(0, t - delay);
+    if (tt <= 0) continue;
+    const y = Math.round(-fall + (tt / 1000) * (fall * 0.9) + ((h >>> 4) % 10));
+    if (y > 4) continue;
+    const sway = Math.round(Math.sin((tt + i * 90) / 160) * 2);
+    const flip = Math.floor(tt / 120 + i) % 2;
+    g.rect(x0 + sway, y, flip ? 2 : 1, flip ? 1 : 2).fill(CONFETTI[i % CONFETTI.length]);
+  }
+}
+
+/** Desk bell, swinging while it rings. Feet at (0, 0). */
+export function drawBell(g: Graphics, t: number) {
+  const s = t < 1400 ? (Math.floor(t / 110) % 2 ? 1 : -1) : 0;
+  g.rect(-3 + s, -6, 7, 1).fill(C.outline);
+  g.rect(-2 + s, -9, 5, 3).fill(C.yellow);
+  g.rect(-1 + s, -10, 3, 1).fill(C.yellow);
+  g.rect(0 + s, -11, 1, 1).fill(C.outline);
+  g.rect(-3, -5, 7, 2).fill(C.woodDark);
+  if (s !== 0) {
+    g.rect(-6, -11, 1, 2).fill(C.white);
+    g.rect(6, -11, 1, 2).fill(C.white);
+  }
+}
+
+/** Rocket rising `rise` px above its pad, flame flickering. Origin = pad. */
+export function drawRocket(g: Graphics, t: number, rise: number) {
+  const y = -Math.round(rise);
+  const fl = Math.floor(t / 90) % 2;
+  g.rect(-2, y - 14, 5, 12).fill(C.white);
+  g.rect(-1, y - 16, 3, 2).fill(C.white);
+  g.rect(0, y - 17, 1, 1).fill(C.rust);
+  g.rect(-1, y - 11, 3, 3).fill(C.sky);
+  g.rect(-4, y - 5, 2, 4).fill(C.rust);
+  g.rect(3, y - 5, 2, 4).fill(C.rust);
+  g.rect(-1, y - 2, 3, 2 + fl).fill(C.yellow);
+  g.rect(0, y, 1, 2 + fl * 2).fill(C.rust);
+  for (let i = 0; i < 4; i++) g.rect(((i * 5) % 7) - 3, y + 4 + i * 3, 1, 1).fill(C.steel);
+}
+
+/** "FAZ 6 TAMAM!" ribbon. Bottom-centre at (0, 0). */
+export function drawBanner(g: Graphics, text: string) {
+  const w = measure(text) + 12;
+  const x0 = -Math.floor(w / 2);
+  const h = LINE_H + 5;
+  g.rect(x0 - 4, -h + 3, 4, h - 2).fill(C.rust);
+  g.rect(x0 + w, -h + 3, 4, h - 2).fill(C.rust);
+  g.rect(x0 - 1, -h - 1, w + 2, h + 2).fill(C.outline);
+  g.rect(x0, -h, w, h).fill(C.pink);
+  drawText(g, text, x0 + 6, -h + 2, C.white);
 }
 
 /** Red outline around a room's floor (permission alarm). */

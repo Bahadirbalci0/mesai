@@ -1,0 +1,32 @@
+{
+  "issue": {
+    "day": "2026-12-14",
+    "createdAt": 1797278400000,
+    "headline": { "kind": "phase_done", "text": "ev3d odasında Faz 8 tamamlandı!" },
+    "items": [
+      { "kind": "git", "text": "4 commit, 2 push" },
+      { "kind": "marathon", "text": "Günün maratonu: 2 sa 14 dk süren oturum (ajan-ofisi)" },
+      { "kind": "busiest", "text": "En çalışkan oda: ajan-ofisi (3 oturum)" },
+      { "kind": "agent", "text": "visual-qa bugün 7 kez göreve çağrıldı" },
+      { "kind": "tests", "text": "Test tezgâhında 5 arıza, 4 tanesi giderildi" },
+      { "kind": "work", "text": "Bugün 41 istek geldi, 812 araç çalıştı" }
+    ],
+    "stats": {
+      "sessions": 5,
+      "rooms": [["ajan-ofisi", 3], ["ev3d", 2]],
+      "agents": [["visual-qa", 7], ["data-qa", 2]],
+      "commits": 4,
+      "pushes": 2,
+      "phasesDone": [["ev3d", "8"]],
+      "marathon": ["ajan-ofisi", 8040000],
+      "tests": 23,
+      "testFails": 5,
+      "testFixed": 4,
+      "prompts": 41,
+      "tools": 812,
+      "tokens": 104035835,
+      "messages": 401
+    }
+  },
+  "days": ["2026-12-12", "2026-12-13", "2026-12-14"]
+}

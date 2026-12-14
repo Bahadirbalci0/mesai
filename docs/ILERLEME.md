@@ -10,7 +10,7 @@
 | 5 | tamamlandı ✅ | pixel font + balonlar, detay panelleri, onay alarmı/bildirim/durum çubuğu/vinyet, Seni bekleyenler, tepsi, mini pencere + Ctrl+Alt+O, takılı ajan + hayalet oturum |
 | 6 | tamamlandı ✅ | subagent karakterleri (küçük sprite, agent_type etiketi), olay yönlendirme, rapor kağıdı, iç içe hiyerarşi, hover'da patron–çalışan çizgileri, Ekip bölümü |
 | 7 | tamamlandı ✅ | kullanım raporu (gün/7/30, proje yığılmış çubuk, proje tablosu, ısı haritası, modeller), odadaki token panosu, bağlam çöp kutusu, opsiyonel maliyet tahmini |
-| 8 | başlamadı | |
+| 8 | tamamlandı ✅ | odadaki proje panosu (faz + git, duvar eğimine uygun), commit zili / push roketi / faz kutlaması, lobide Ofis Gazetesi + arşiv + Şimdi bas, 23:00 baskısı |
 | 9 | başlamadı | |
 | 10 | başlamadı | |
 | 11 | başlamadı | |
@@ -76,7 +76,19 @@
 - Gerçek uygulama: ana pencere tepside/gizliydi, kullanıcının pencerelerine dokunulmadı; panelin gerçek verideki değerleri data-qa ile doğrulandı.
 - Testler: 51 Vitest, 14 Playwright, 49 Rust.
 
+## Faz 8 kabul kontrolü
+- ✅ **Doğru faz sayısı:** gerçek uygulamada ev3d panosu `FAZ 9/9` (9 satır, hepsi bitti), ajan-ofisi `FAZ 8/12`.
+- ✅ **2 sn içinde güncelleme:** gerçek uygulamada geçici bir projenin `docs/ILERLEME.md`'si değiştirildi; pano **385 ms** sonra güncellendi ve "Faz 1 bitti" kutlaması tetiklendi.
+- ✅ **Commit zili / push roketi:** aynı projede commit → 211 ms sonra zil + konfeti; push → ~540 ms sonra roket + karakter kollarını kaldırıyor (log + replay e2e). Sesler WebAudio ile üretiliyor, ayardan kapatılabilir.
+- ✅ **Şimdi bas:** bugünün sayısı doğru haberlerle basıldı (f8proj Faz 1 manşet, 2 commit, 2 push). Uygulama açılırken kaçırılan dünkü sayı da basılıyor (artık geri doldurma bitince).
+- ✅ **data-qa: PASS.** 2026-12-14 sayısındaki 16 sayının hepsi bağımsız hesapla aynı (commit/push git'ten, token/mesaj JSONL'dan, oturum/istek/araç/test/maraton transkriptten + yalnızca hook'tan gelen sahte oturumlar tablodan).
+- data-qa uyarılarıyla düzeltilenler: "test" kategorisi artık yalnızca gerçek test çalıştırmalarını sayıyor (playwright'ı import eden betikler sayılmıyor; yeni olaylar için geçerli); alt ajan haberi eşitlikte yanıltıcı metin üretmiyor; transkriptten gelen araç sonuçlarının kategorisi `tool_use_id` ile başlangıç olayından alınıyor.
+- Yolda düzeltilen iki yarış: sahneden önce gelen kutlamalar ve otomatik odak artık bekletiliyor; ekip çizgisi solması son karede takılı kalmıyor.
+- Testler: 51 Vitest, 17 Playwright, 56 Rust.
+
 ## Açık sorunlar
+- **Alt ajanlar yalnızca hook'la sayılıyor:** hook göndermeyen oturumların alt ajanları (yalnızca `subagents/agent-*.jsonl`) transkriptten `subagent_start` üretmiyor; gazetedeki alt ajan haberi bu oturumlar için eksik kalır. Çözüm: alt ajan dosyasının ilk satırından olay üretmek.
+- Kabul testleri veritabanında `f8proj` adlı sahte bir oda bıraktı (önceki `lat`, `hooktest`, `kabul4` gibi).
 - "En çok kullanılan araçlar" olay tablosundan geliyor; geri doldurma olayları yalnızca son 24 saat için yazıyor, bu yüzden 7/30 günlük araç listesi uygulamanın açık olduğu zamanlarla sınırlı (token sayıları tam).
 - Faz 6 test olayları veritabanına `kabul-faz6-0001` adlı sahte bir oturum ekledi (ev3d odası, kapatıldı).
 - Faz 5 test olayları veritabanına `kabul-faz5-0001` adlı sahte bir oturum ekledi (kapatıldı, ajan-ofisi odası). Diğer test kayıtlarıyla birlikte temizlenebilir.

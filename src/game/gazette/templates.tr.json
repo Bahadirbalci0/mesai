@@ -1,0 +1,65 @@
+{
+  "phase_done": [
+    "{proje} odasında Faz {faz} tamamlandı!",
+    "Büyük gün: {proje} Faz {faz}'yı bitirdi",
+    "{proje} ekibi Faz {faz} çizgisini geçti",
+    "Faz {faz} tamam! {proje} odasında kutlama var"
+  ],
+  "phase_many": [
+    "{proje} odasında {n} faz birden tamamlandı!",
+    "Rekor gün: {proje} {n} fazı geride bıraktı",
+    "{proje} hız kesmiyor: bugün {n} faz bitti"
+  ],
+  "busiest": [
+    "En çalışkan oda: {proje} ({n} oturum)",
+    "Günün yıldızı {proje} odası, tam {n} oturum",
+    "{proje} odasında ışıklar hiç sönmedi: {n} oturum",
+    "Ofisin en kalabalık odası: {proje} ({n} oturum)"
+  ],
+  "agent": [
+    "{ajan} bugün {n} kez göreve çağrıldı",
+    "En çok aranan alt ajan: {ajan} ({n} görev)",
+    "{ajan} yoğun bir gün geçirdi: {n} görev",
+    "{n} kez kapı çalındı, hepsinde {ajan} vardı"
+  ],
+  "agent_top": [
+    "{toplam} alt ajan görevinin {n} tanesi {ajan} için",
+    "En çok aranan alt ajan {ajan}: {toplam} görevin {n} tanesi",
+    "{ajan} önde: {toplam} alt ajan görevinden {n} tanesi"
+  ],
+  "agent_many": [
+    "{tur} farklı alt ajan toplam {toplam} kez göreve çağrıldı",
+    "Kapı {toplam} kez çaldı: {tur} çeşit alt ajan geldi",
+    "Alt ajanlar yoğundu: {tur} tür, {toplam} görev"
+  ],
+  "git": [
+    "{commit} commit, {push} push",
+    "Depolarda hareketli gün: {commit} commit, {push} push",
+    "Zil {commit} kez çaldı, roket {push} kez kalktı"
+  ],
+  "marathon": [
+    "Günün maratonu: {sure} süren oturum ({proje})",
+    "{proje} odasında {sure} soluksuz çalışma",
+    "Dayanıklılık ödülü {proje} odasına: {sure}"
+  ],
+  "tests": [
+    "Test tezgâhında {n} arıza, {m} tanesi giderildi",
+    "Tezgâhta {n} kez kırmızı ışık yandı, {m} tanesi yeşile döndü",
+    "{n} test arızası raporlandı; ustalar {m} tanesini onardı"
+  ],
+  "tests_clean": [
+    "Test tezgâhında {n} çalıştırma, hiç arıza yok",
+    "Tezgâhta tertemiz gün: {n} test, sıfır arıza",
+    "{n} test çalıştı, hepsi yeşil"
+  ],
+  "work": [
+    "Bugün {istek} istek geldi, {arac} araç çalıştı",
+    "Ofiste {istek} istek, {arac} iş: masalar dolu",
+    "{arac} araç çağrısı, {istek} istek: verimli bir gün"
+  ],
+  "quiet": [
+    "Ofiste sakin bir gün",
+    "Bugün masalar boştu, kahve makinesi dinlendi",
+    "Sessiz gün: ofis bir sonraki görevi bekliyor"
+  ]
+}

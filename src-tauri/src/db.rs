@@ -36,6 +36,12 @@ CREATE TABLE IF NOT EXISTS usage (
 CREATE INDEX IF NOT EXISTS usage_day ON usage(day, project_id);
 CREATE TABLE IF NOT EXISTS file_offsets (path TEXT PRIMARY KEY, offset INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS milestones (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, day TEXT NOT NULL,
+  project_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS milestones_day ON milestones(day);
+CREATE TABLE IF NOT EXISTS gazette (day TEXT PRIMARY KEY, created_at INTEGER NOT NULL, json TEXT NOT NULL);
 "#;
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -209,6 +215,97 @@ impl Db {
             params![path, off as i64],
         )?;
         Ok(())
+    }
+
+    /// Observed board milestones (commit / push / phase_done), for the gazette.
+    pub fn add_milestone(
+        &self,
+        ts: i64,
+        project_id: &str,
+        kind: &str,
+        text: &str,
+    ) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO milestones(ts,day,project_id,kind,text) VALUES(?1,?2,?3,?4,?5)",
+            params![ts, local_day(ts), project_id, kind, text],
+        )?;
+        Ok(())
+    }
+
+    /// (project_id, kind, text) for a local day, oldest first.
+    pub fn milestones_on(&self, day: &str) -> rusqlite::Result<Vec<(String, String, String)>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT project_id,kind,text FROM milestones WHERE day=?1 ORDER BY ts, id")?;
+        let rows = st.query_map([day], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
+    pub fn put_gazette(&self, day: &str, created_at: i64, json: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO gazette(day,created_at,json) VALUES(?1,?2,?3)
+             ON CONFLICT(day) DO UPDATE SET created_at=excluded.created_at, json=excluded.json",
+            params![day, created_at, json],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_gazette(&self, day: &str) -> Option<String> {
+        self.conn
+            .query_row("SELECT json FROM gazette WHERE day=?1", [day], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn gazette_days(&self) -> rusqlite::Result<Vec<String>> {
+        let mut st = self.conn.prepare("SELECT day FROM gazette ORDER BY day")?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        rows.collect()
+    }
+
+    /// Raw events of a time range, for gazette statistics: (ts, kind, session, agent_type, project, category, summary).
+    #[allow(clippy::type_complexity)]
+    pub fn events_between(
+        &self,
+        from: i64,
+        to: i64,
+    ) -> rusqlite::Result<
+        Vec<(
+            i64,
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            String,
+            Option<String>,
+            Option<String>,
+        )>,
+    > {
+        let mut st = self.conn.prepare(
+            // transcript tool results carry no tool name: take it from the matching tool_start
+            "SELECT e.ts,e.kind,e.session_id,e.agent_id,e.agent_type,e.project_id,
+               COALESCE(e.tool_category, (SELECT s.tool_category FROM events s
+                 WHERE s.session_id=e.session_id AND s.tool_use_id=e.tool_use_id
+                   AND s.kind='tool_start' AND e.tool_use_id IS NOT NULL LIMIT 1)),
+               COALESCE(e.tool_summary, (SELECT s.tool_summary FROM events s
+                 WHERE s.session_id=e.session_id AND s.tool_use_id=e.tool_use_id
+                   AND s.kind='tool_start' AND e.tool_use_id IS NOT NULL LIMIT 1))
+             FROM events e WHERE e.ts>=?1 AND e.ts<?2 ORDER BY e.ts, e.id",
+        )?;
+        let rows = st.query_map(params![from, to], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+            ))
+        })?;
+        rows.collect()
     }
 
     pub fn get_setting(&self, key: &str) -> Option<String> {

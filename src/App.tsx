@@ -17,6 +17,9 @@ import { HookSettings } from "./ui/HookSettings";
 import { MiniChrome } from "./ui/MiniChrome";
 import { StatusBar } from "./ui/StatusBar";
 import { type UsageReport, UsagePanel } from "./ui/UsagePanel";
+import { GazettePanel } from "./ui/GazettePanel";
+import { type Board, type Celebration, useBoards } from "./boards";
+import { playBell, playFanfare, playRocket } from "./audio";
 import { WaitingPanel } from "./ui/WaitingPanel";
 
 const replayOpts = readReplayOptions(window.location.search);
@@ -54,6 +57,22 @@ type ContextRow = { sessionId: string; used: number; window: number; ts: number 
 // replay-only lines feeding the context bins and wall boards (the app polls the backend instead)
 const replayContext = new Map<string, ContextRow>();
 const replayTokens = new Map<string, number>();
+const replayBoards = new Map<string, Board>();
+
+// celebrations that came before the scene existed (replay freeze applies everything at once)
+const pendingCelebrations: Celebration[] = [];
+// a permission request that came before the scene existed: focus it once the scene is up
+let pendingFocus: string | null = null;
+
+function celebrate(scene: OfficeScene | null, c: Celebration, sound: boolean) {
+  if (c.kind === "push") sim.cheer(c.projectId, c.ts);
+  if (scene) scene.celebrate(c);
+  else pendingCelebrations.push(c);
+  if (!sound) return;
+  if (c.kind === "commit") playBell();
+  else if (c.kind === "push") playRocket();
+  else playFanfare();
+}
 
 /** Events listeners outside React (auto-focus, mini refocus) subscribe here. */
 const eventHooks = new Set<
@@ -81,6 +100,13 @@ export default function App() {
       sceneRef.current = scene;
       scene.setRooms(currentSceneRooms());
       // replay lines that arrived before the scene existed
+      scene.setBoards([...replayBoards.values()]);
+      pendingCelebrations.splice(0).forEach((c) => scene.celebrate(c));
+      if (pendingFocus) {
+        scene.focusChar(pendingFocus);
+        useLive.getState().set({ vignette: true });
+        pendingFocus = null;
+      }
       scene.setContext([...replayContext.values()]);
       scene.setRoomTokens([...replayTokens].map(([id, total]) => ({ id, total })));
     });
@@ -103,6 +129,8 @@ export default function App() {
               used?: number;
               window?: number;
               total?: number;
+              board?: Omit<Board, "projectId">;
+              celebration?: Celebration["kind"];
             };
             const a = x.alert;
             if ((x.kind as string) === "context") {
@@ -117,6 +145,17 @@ export default function App() {
               replayTokens.set(e.projectId, x.total ?? 0);
               sceneRef.current?.setRoomTokens(
                 [...replayTokens].map(([id, total]) => ({ id, total })),
+              );
+            } else if ((x.kind as string) === "board" && x.board) {
+              const b = { projectId: e.projectId, ...x.board };
+              replayBoards.set(e.projectId, b);
+              useBoards.getState().put(b);
+              sceneRef.current?.setBoards([...replayBoards.values()]);
+            } else if ((x.kind as string) === "celebrate" && x.celebration) {
+              celebrate(
+                sceneRef.current,
+                { projectId: e.projectId, kind: x.celebration, text: e.text ?? "", ts },
+                false,
               );
             } else if (a) sim.setAlert(e.sessionId, a, e.text ?? "", ts);
             else {
@@ -152,6 +191,10 @@ export default function App() {
       sceneRef.current?.wake();
       refreshLive();
     });
+    void invoke<Board[]>("boards_get").then((bs) => {
+      useBoards.getState().setAll(bs);
+      sceneRef.current?.setBoards(bs);
+    });
     const unsubs = [
       onAgentEvents((evs) => {
         for (const e of evs) {
@@ -162,6 +205,13 @@ export default function App() {
         sceneRef.current?.wake();
         refreshLive();
       }),
+      listen<Board>("board-update", (b) => {
+        useBoards.getState().put(b);
+        sceneRef.current?.setBoards(Object.values(useBoards.getState().boards));
+      }),
+      listen<Celebration>("celebrate", (c) =>
+        celebrate(sceneRef.current, { ...c, ts: Date.now() }, true),
+      ),
       listen<Alert[]>("agent-alerts", (alerts) => {
         for (const a of alerts) sim.setAlert(a.sessionId, a.kind, a.text, Date.now());
         sceneRef.current?.wake();
@@ -216,7 +266,7 @@ export default function App() {
   return <MainChrome hostRef={hostRef} sceneRef={sceneRef} panel={panel} setPanel={setPanel} />;
 }
 
-type Panel = "debug" | "hooks" | "usage" | null;
+type Panel = "debug" | "hooks" | "usage" | "gazette" | null;
 
 function MainChrome({
   hostRef,
@@ -258,6 +308,11 @@ function MainChrome({
       if (sc && !sc.onTooltip) sc.onTooltip = (text, x, y) => setTip(text ? { text, x, y } : null);
       if (sc && !sc.onSelect) {
         sc.onSelect = (s) => {
+          if (s?.type === "gazette") {
+            setSel(null);
+            setPanel("gazette");
+            return;
+          }
           setSel(s);
           if (s) setPanel(null);
         };
@@ -276,6 +331,10 @@ function MainChrome({
     const h = (e: { kind: string; sessionId: string; agentId?: string }) => {
       if (e.kind !== "permission_wait" || e.agentId) return;
       const sc = sceneRef.current;
+      if (!sc && autoRef.current) {
+        pendingFocus = e.sessionId;
+        return;
+      }
       const busy = sc ? Date.now() - sc.lastInteraction < 5000 : true;
       if (autoRef.current && sc && !busy) {
         sc.focusChar(e.sessionId);
@@ -328,6 +387,16 @@ function MainChrome({
           </button>
         )}
         <button
+          className={panel === "gazette" ? "on" : ""}
+          data-testid="gazette-button"
+          onClick={() => {
+            setSel(null);
+            setPanel((p) => (p === "gazette" ? null : "gazette"));
+          }}
+        >
+          📰 Gazete
+        </button>
+        <button
           className={panel === "usage" ? "on" : ""}
           data-testid="usage-button"
           onClick={() => {
@@ -359,6 +428,7 @@ function MainChrome({
       {sel && !panel && <DetailPanel sel={sel} onClose={() => setSel(null)} />}
       {panel === "debug" && <DebugPanel />}
       {panel === "usage" && <UsagePanel onClose={() => setPanel(null)} demo={demoUsage} />}
+      {panel === "gazette" && <GazettePanel onClose={() => setPanel(null)} demo={!!replayOpts} />}
       {tip && (
         <div
           className="scene-tip"

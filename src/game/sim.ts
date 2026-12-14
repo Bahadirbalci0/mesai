@@ -19,7 +19,8 @@ export type Anim =
   | "raise_hand"
   | "error"
   | "drink"
-  | "wave";
+  | "wave"
+  | "cheer";
 
 export type Balloon = { icon: IconName; text: string; since: number; sticky: boolean };
 export type AlertKind = "stuck" | "errors";
@@ -89,6 +90,8 @@ export type Character = {
   /** Context bin (§5.7.6): compaction running / last finished (bin shows empty after it). */
   compacting: boolean;
   compactedAt: number | null;
+  /** Push celebration (§5.7.5): both arms up until this time. */
+  cheerUntil: number | null;
 };
 
 /** Tile the context bin of desk `i` stands on (right of the desk), in room coordinates. */
@@ -189,6 +192,7 @@ export const ANIMATED: ReadonlySet<Anim> = new Set<Anim>([
   "error",
   "drink",
   "wave",
+  "cheer",
 ]);
 
 function dirOf(dx: number, dy: number): Dir | null {
@@ -477,7 +481,15 @@ export class CharacterSim {
   visibleAnim(c: Character): Anim {
     if (c.path.length) return "walk";
     if (c.waiting) return "raise_hand";
+    if (c.cheerUntil !== null && this.t < c.cheerUntil) return "cheer";
     return c.anim;
+  }
+
+  /** Push celebration: the room's main characters raise both arms for `ms`. */
+  cheer(projectId: string, ts: number, ms = 3000) {
+    this.advance(ts);
+    for (const c of this.chars.values())
+      if (c.projectId === projectId && !c.agentId && !c.gone) c.cheerUntil = ts + ms;
   }
 
   nextDeadline(): number | null {
@@ -486,6 +498,7 @@ export class CharacterSim {
       const cands = [
         c.until,
         c.idleSince !== null && c.mode === "desk" ? c.idleSince + COFFEE_AFTER_MS : null,
+        c.cheerUntil !== null && c.cheerUntil > this.t ? c.cheerUntil : null,
       ];
       for (const d of cands) if (d !== null && (best === null || d < best)) best = d;
     }
@@ -597,6 +610,7 @@ export class CharacterSim {
       failAt: null,
       compacting: false,
       compactedAt: null,
+      cheerUntil: null,
     };
     if (!sub) {
       const used = new Set(

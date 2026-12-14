@@ -11,6 +11,8 @@ pub struct Hub {
     pub watchdog: Mutex<Watchdog>,
     /// project id → room name, for notification text
     names: Mutex<std::collections::HashMap<String, String>>,
+    /// Git boards re-read when a git tool finishes (§5.7.5).
+    pub boards: Mutex<Option<Arc<crate::boards::BoardsState>>>,
 }
 
 pub fn notifications_on(app: &AppHandle, key: &str) -> bool {
@@ -34,6 +36,7 @@ impl Hub {
             app,
             watchdog: Mutex::new(wd),
             names: Mutex::new(Default::default()),
+            boards: Mutex::new(None),
         })
     }
 
@@ -64,6 +67,17 @@ impl Hub {
         if let Ok(mut wd) = self.watchdog.lock() {
             for e in &evs {
                 alerts.extend(wd.observe(e));
+            }
+        }
+        if let Some(b) = self.boards.lock().ok().and_then(|g| g.clone()) {
+            for e in &evs {
+                let git = e
+                    .tool
+                    .as_ref()
+                    .is_some_and(|t| t.category == crate::events::ToolCategory::Git);
+                if git && matches!(e.kind, Kind::ToolOk | Kind::ToolFail) {
+                    b.request_git(&e.project_id);
+                }
             }
         }
         for e in &evs {

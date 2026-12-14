@@ -3,6 +3,7 @@ import { inTauri, invoke } from "../bridge";
 import { clock, formatTokens, timeAgo } from "../format";
 import type { Selection } from "../game/scene";
 import { useLive } from "../store/live";
+import { type PhaseStatus, useBoards } from "../boards";
 import type { AgentEvent, ProjectRow, SessionRow, TokenRow } from "../types";
 import { Portrait } from "./Portrait";
 
@@ -47,13 +48,20 @@ export function DetailPanel({
   return (
     <div className="debug detail" data-testid="detail-panel">
       <h2>
-        {sel.type === "char" ? "Karakter" : sel.type === "room" ? "Oda" : "Rapor"}{" "}
+        {sel.type === "char"
+          ? "Karakter"
+          : sel.type === "room"
+            ? "Oda"
+            : sel.type === "board"
+              ? "Proje panosu"
+              : "Rapor"}{" "}
         <button onClick={onClose} title="Kapat">
           ✕
         </button>
       </h2>
       {sel.type === "char" && <CharDetail id={sel.sessionId} />}
       {sel.type === "room" && <RoomView id={sel.projectId} />}
+      {sel.type === "board" && <BoardView id={sel.projectId} />}
       {sel.type === "paper" && (
         <>
           <p>
@@ -120,6 +128,91 @@ function CharDetail({ id }: { id: string }) {
         </tbody>
       </table>
     </>
+  );
+}
+
+const PHASE_ICON: Record<PhaseStatus, string> = { done: "✅", active: "🔄", waiting: "⏳" };
+const PHASE_TEXT: Record<PhaseStatus, string> = {
+  done: "bitti",
+  active: "sürüyor",
+  waiting: "bekliyor",
+};
+
+/** Phase list, open issues and git state of a room (§5.7.4–5.7.5). */
+function BoardView({ id }: { id: string }) {
+  const b = useBoards((s) => s.boards[id]);
+  const name = id.split("/").filter(Boolean).pop() ?? id;
+  const p = b?.progress;
+  const g = b?.git;
+  return (
+    <div data-testid="board-view">
+      <p>
+        <b>{name}</b>
+        {p && <span className="mono muted"> · {p.file}</span>}
+      </p>
+      {p ? (
+        <>
+          <h3>
+            Fazlar: {p.done}/{p.total} bitti
+          </h3>
+          <table data-testid="phase-list">
+            <tbody>
+              {p.phases.map((f) => (
+                <tr key={f.name} data-status={f.status}>
+                  <td>{PHASE_ICON[f.status]}</td>
+                  <td>
+                    <b>Faz {f.name}</b>
+                  </td>
+                  <td className="muted">{PHASE_TEXT[f.status]}</td>
+                  <td className="note">{f.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h3>Açık sorunlar ({p.issues.length})</h3>
+          {p.issues.length ? (
+            <ul className="issues" data-testid="issues">
+              {p.issues.map((x, i) => (
+                <li key={i}>{x}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">Açık sorun yok.</p>
+          )}
+        </>
+      ) : (
+        <p className="muted">Bu projede ilerleme dosyası yok.</p>
+      )}
+      {g && (
+        <>
+          <h3>Git</h3>
+          <table data-testid="git-info">
+            <tbody>
+              <tr>
+                <td>Dal</td>
+                <td className="mono">{g.branch}</td>
+              </tr>
+              <tr>
+                <td>Commit'lenmemiş</td>
+                <td>{g.dirty} dosya</td>
+              </tr>
+              <tr>
+                <td>Upstream</td>
+                <td>{g.upstream ? `↑${g.ahead} ileri · ↓${g.behind} geri` : "yok"}</td>
+              </tr>
+              {g.head && (
+                <tr>
+                  <td>Son commit</td>
+                  <td>
+                    {g.subject} <span className="muted">· {timeAgo(g.ts)}</span>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
   );
 }
 

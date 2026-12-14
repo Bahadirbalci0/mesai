@@ -1,13 +1,17 @@
+pub mod boards;
 pub mod commands;
 pub mod db;
 pub mod dedup;
 pub mod events;
+pub mod gazette;
+pub mod gitinfo;
 pub mod hook_normalize;
 pub mod hook_server;
 pub mod hooks_installer;
 pub mod hooks_ops;
 pub mod ingest;
 pub mod live;
+pub mod progress;
 pub mod projects;
 pub mod transcript;
 pub mod usage;
@@ -21,6 +25,9 @@ use tauri::{Emitter, Manager};
 pub struct AppState {
     pub ingestor: Arc<Mutex<ingest::Ingestor>>,
     pub backfill_done: Arc<AtomicBool>,
+    /// For work that opens its own connection (gazette printing runs git).
+    pub db_path: std::path::PathBuf,
+    pub boards: Arc<boards::BoardsState>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -31,7 +38,8 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
-            let db = db::Db::open(&data_dir.join("ajan-ofisi.db"))?;
+            let db_path = data_dir.join("ajan-ofisi.db");
+            let db = db::Db::open(&db_path)?;
             let mut hook_rx = None;
             let token = hooks_ops::ensure_token(&db);
             let preferred = hooks_ops::stored_port(&db);
@@ -69,6 +77,11 @@ pub fn run() {
                 hub.set_room_name(&p.id, &p.name);
             }
             hub.spawn_ticker();
+            let boards_state = Arc::new(boards::BoardsState::default());
+            if let Ok(mut g) = hub.boards.lock() {
+                *g = Some(boards_state.clone());
+            }
+            boards::spawn(app.handle().clone(), db_path.clone(), boards_state.clone());
             let ingestor = Arc::new(Mutex::new(ingest::Ingestor::new(db)));
             if let Some(mut rx) = hook_rx.take() {
                 let ing = ingestor.clone();
@@ -90,9 +103,12 @@ pub fn run() {
                 });
             }
             let backfill_done = Arc::new(AtomicBool::new(false));
+            gazette::spawn_scheduler(app.handle().clone(), db_path.clone(), backfill_done.clone());
             app.manage(AppState {
                 ingestor: ingestor.clone(),
                 backfill_done: backfill_done.clone(),
+                db_path: db_path.clone(),
+                boards: boards_state.clone(),
             });
 
             windows::setup(app)?;
@@ -124,6 +140,9 @@ pub fn run() {
             commands::room_detail,
             commands::usage_report,
             commands::context_fill,
+            commands::boards_get,
+            commands::gazette_print,
+            commands::gazette_get,
             commands::pref_get,
             commands::pref_set,
             windows::mini_toggle,

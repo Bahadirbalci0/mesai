@@ -178,7 +178,7 @@ pub fn context_fill(
 }
 
 fn pref_key_ok(key: &str) -> bool {
-    ["ui_", "notify_", "ctx_", "cost_"]
+    ["ui_", "notify_", "ctx_", "cost_", "gazette_"]
         .iter()
         .any(|p| key.starts_with(p))
 }
@@ -204,4 +204,59 @@ pub fn pref_set(
     }
     let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
     ing.db.set_setting(&key, &value).map_err(|e| e.to_string())
+}
+
+/// Current phase + git boards of every visible room (§5.7.4–5.7.5).
+#[tauri::command]
+pub fn boards_get(state: tauri::State<'_, AppState>) -> Vec<crate::boards::Board> {
+    state
+        .boards
+        .boards
+        .lock()
+        .map(|b| b.values().cloned().collect())
+        .unwrap_or_default()
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GazettePage {
+    pub issue: Option<crate::gazette::Issue>,
+    /// Every day with a stored issue, oldest first (archive arrows).
+    pub days: Vec<String>,
+}
+
+fn gazette_page(state: &AppState, day: &str) -> GazettePage {
+    match crate::db::Db::open(&state.db_path) {
+        Ok(db) => GazettePage {
+            issue: crate::gazette::load(&db, day),
+            days: db.gazette_days().unwrap_or_default(),
+        },
+        Err(_) => GazettePage {
+            issue: None,
+            days: vec![],
+        },
+    }
+}
+
+/// "Şimdi bas": (re)print today's issue now.
+#[tauri::command]
+pub async fn gazette_print(state: tauri::State<'_, AppState>) -> Result<GazettePage, String> {
+    let day = crate::db::local_day(now_ms());
+    let path = state.db_path.clone();
+    let d = day.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::gazette::print(&path, &d))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(gazette_page(&state, &day))
+}
+
+/// Stored issue of a day ("" = today).
+#[tauri::command]
+pub fn gazette_get(state: tauri::State<'_, AppState>, day: String) -> GazettePage {
+    let day = if day.is_empty() {
+        crate::db::local_day(now_ms())
+    } else {
+        day
+    };
+    gazette_page(&state, &day)
 }
