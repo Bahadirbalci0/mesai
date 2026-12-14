@@ -47,12 +47,21 @@ export function DetailPanel({
   return (
     <div className="debug detail" data-testid="detail-panel">
       <h2>
-        {sel.type === "char" ? "Karakter" : "Oda"}{" "}
+        {sel.type === "char" ? "Karakter" : sel.type === "room" ? "Oda" : "Rapor"}{" "}
         <button onClick={onClose} title="Kapat">
           ✕
         </button>
       </h2>
-      {sel.type === "char" ? <CharDetail id={sel.sessionId} /> : <RoomView id={sel.projectId} />}
+      {sel.type === "char" && <CharDetail id={sel.sessionId} />}
+      {sel.type === "room" && <RoomView id={sel.projectId} />}
+      {sel.type === "paper" && (
+        <>
+          <p>
+            <b>{sel.agentType}</b> alt ajanının bıraktığı rapor
+          </p>
+          <p data-testid="paper-text">{sel.text || "Özet yok (alt ajan son mesaj göndermedi)."}</p>
+        </>
+      )}
     </div>
   );
 }
@@ -91,12 +100,7 @@ function CharDetail({ id }: { id: string }) {
           </p>
         </>
       )}
-      {!!d?.subagents.length && (
-        <>
-          <h3>Alt ajanlar</h3>
-          <p>{d.subagents.map((s) => s.agentType || s.agentId.slice(0, 8)).join(", ")}</p>
-        </>
-      )}
+      <Team id={id} history={d?.subagents ?? []} />
       <h3>Son olaylar</h3>
       {!inTauri && <p className="muted">Olay geçmişi yalnızca masaüstü uygulamasında.</p>}
       <table>
@@ -180,6 +184,57 @@ function RoomView({ id }: { id: string }) {
           </div>
         </>
       )}
+    </>
+  );
+}
+
+/** "Ekip" (§5.7.12): active and today's subagents, duration and result. */
+function Team({
+  id,
+  history,
+}: {
+  id: string;
+  history: { agentId: string; agentType: string; lastTs: number }[];
+}) {
+  const runs = useLive((s) => s.teams[id]);
+  const now = useLive((s) => s.now);
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  const seen = new Set((runs ?? []).map((r) => r.agentId));
+  const older = history.filter((h) => !seen.has(h.agentId) && h.lastTs >= day.getTime());
+  if (!runs?.length && !older.length) return null;
+  const dur = (ms: number) =>
+    ms < 60_000 ? `${Math.round(ms / 1000)} sn` : `${Math.round(ms / 60_000)} dk`;
+  return (
+    <>
+      <h3>Ekip</h3>
+      <table data-testid="team">
+        <tbody>
+          {[...(runs ?? [])]
+            .sort((a, b) => Number(a.end !== null) - Number(b.end !== null) || b.start - a.start)
+            .map((r) => (
+              <tr key={r.id + r.start}>
+                <td>
+                  <Portrait sessionId={r.id} />
+                </td>
+                <td>
+                  {r.agentType}
+                  {r.parentId !== id && <span className="muted"> (alt ajanın alt ajanı)</span>}
+                </td>
+                <td>{dur((r.end ?? now) - r.start)}</td>
+                <td>{r.end === null ? "⚙️ çalışıyor" : "✅ bitti"}</td>
+              </tr>
+            ))}
+          {older.map((h) => (
+            <tr key={h.agentId}>
+              <td />
+              <td>{h.agentType || h.agentId.slice(0, 8)}</td>
+              <td className="muted">{clock(h.lastTs)}</td>
+              <td className="muted">bugün</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </>
   );
 }

@@ -1,6 +1,6 @@
 // Derived, UI-facing view of the character simulation (§5.7.1 "Seni bekleyenler").
 import { create } from "zustand";
-import type { Character } from "../game/sim";
+import type { Character, TeamEntry } from "../game/sim";
 
 export type Group = "onay" | "takili" | "calisiyor" | "bitti" | "bosta";
 
@@ -40,9 +40,22 @@ export function liveRows(
   roomName: (id: string) => string,
 ): LiveRow[] {
   const order: Record<Group, number> = { onay: 0, takili: 1, calisiyor: 2, bitti: 3, bosta: 4 };
+  // a subagent asking for permission puts its whole session into "Onay bekliyor"
+  const subWaiting = new Map<string, Character>();
+  for (const c of chars) if (c.agentId && c.waiting && !c.gone) subWaiting.set(c.sessionId, c);
   return chars
-    .filter((c) => !c.gone && c.mode !== "leaving")
+    .filter((c) => !c.agentId && !c.gone && c.mode !== "leaving")
     .map((c) => {
+      const sub = subWaiting.get(c.sessionId);
+      if (sub && !c.waiting)
+        return {
+          sessionId: c.sessionId,
+          projectId: c.projectId,
+          room: roomName(c.projectId),
+          group: "onay" as Group,
+          job: `${sub.agentType}: ${sub.job}`,
+          since: sub.since,
+        };
       const group = groupOf(c, now);
       const job =
         group === "takili" && c.alert ? c.alert.text : group === "bitti" ? "tur bitti" : c.job;
@@ -61,6 +74,10 @@ export function liveRows(
 
 type LiveState = {
   rows: LiveRow[];
+  /** Subagent runs per session (§5.7.12 "Ekip"). */
+  teams: Record<string, TeamEntry[]>;
+  /** Active subagent ids per session. */
+  activeSubs: Record<string, string[]>;
   now: number;
   /** A row that should blink (auto-focus was suppressed because the user was busy). */
   blink: string | null;
@@ -70,6 +87,8 @@ type LiveState = {
 
 export const useLive = create<LiveState>((set) => ({
   rows: [],
+  teams: {},
+  activeSubs: {},
   now: 0,
   blink: null,
   vignette: false,

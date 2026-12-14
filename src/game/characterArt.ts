@@ -123,10 +123,57 @@ export function characterRects(look: Look, anim: Anim, frame: number, back: bool
   return out;
 }
 
+/** Subagent sprite (§5.4): its own smaller drawing (no fractional scaling), ~14 px tall. */
+export function smallRects(look: Look, anim: Anim, frame: number, back: boolean): R[] {
+  const bob = anim === "walk" && frame % 2 === 1 ? -1 : 0;
+  const shake = anim === "error" ? (frame === 0 ? -1 : 1) : 0;
+  const out: R[] = [];
+  const step = anim === "walk" ? [0, 1, 0, -1][frame] : 0;
+  out.push([-2, -4 + Math.max(0, step), 1, 4 - Math.max(0, step), look.pants]);
+  out.push([1, -4 + Math.max(0, -step), 1, 4 - Math.max(0, -step), look.pants]);
+  out.push([-3 + shake, -9 + bob, 6, 5, look.shirt]);
+  out.push([-2 + shake, -13 + bob, 4, 4, C.skin]);
+  if (back) out.push([-2 + shake, -14 + bob, 4, 3, look.hair]);
+  else {
+    out.push([-2 + shake, -14 + bob, 4, 1, look.hair]);
+    out.push([1 + shake, -12 + bob, 1, 1, C.ink]);
+  }
+  const f = frame % 2;
+  switch (anim) {
+    case "raise_hand":
+      out.push([-4, -8 + bob, 1, 3, C.skin], [3, -15 + bob - f, 1, 7, C.skin]);
+      break;
+    case "read":
+    case "search":
+    case "look":
+    case "press_button":
+    case "write_board":
+      out.push([-4, -8 + bob, 1, 3, C.skin], [3, -8 + bob + f, 2, 1, C.skin]);
+      break;
+    case "error":
+      out.push([-4, -8, 1, 3, C.skin], [3, -8, 1, 3, C.skin]);
+      if (f === 0) out.push([0, -18, 1, 2, C.red], [0, -15, 1, 1, C.red]);
+      break;
+    default:
+      out.push([-4 + shake, -8 + bob, 1, 3, C.skin], [3 + shake, -8 + bob, 1, 3, C.skin]);
+  }
+  return out;
+}
+
 /** Bounding-box outline: 1px dark ring drawn under every rect (simple silhouette outline). */
-export function drawCharacter(g: Graphics, look: Look, anim: Anim, frame: number, dir: Dir) {
+export function drawCharacter(
+  g: Graphics,
+  look: Look,
+  anim: Anim,
+  frame: number,
+  dir: Dir,
+  small = false,
+) {
   g.clear();
-  const rects = characterRects(look, anim, frame, dir === "NE" || dir === "NW");
+  const back = dir === "NE" || dir === "NW";
+  const rects = small
+    ? smallRects(look, anim, frame, back)
+    : characterRects(look, anim, frame, back);
   for (const [x, y, w, h] of rects) g.rect(x - 1, y - 1, w + 2, h + 2).fill(C.outline);
   for (const [x, y, w, h, c] of rects) g.rect(x, y, w, h).fill(c);
   g.scale.x = dir === "SW" || dir === "NW" ? -1 : 1;

@@ -38,8 +38,13 @@ type Alert = {
 /** Recompute the "Seni bekleyenler" rows from the simulation. */
 function refreshLive() {
   const rooms = useOffice.getState().rooms;
+  const activeSubs: Record<string, string[]> = {};
+  for (const c of sim.list())
+    if (c.agentId && !c.gone && c.mode !== "leaving") (activeSubs[c.sessionId] ??= []).push(c.id);
   useLive.getState().set({
     rows: liveRows(sim.list(), clock(), (id) => rooms[id]?.name ?? id),
+    teams: Object.fromEntries([...sim.teams].map(([k, v]) => [k, [...v]])),
+    activeSubs,
     now: clock(),
   });
 }

@@ -8,7 +8,7 @@
 | 3 | tamamlandı ✅ | iso.ts, derinlik, kamera (tam sayı zoom/pan), bina/oda yerleşimi, istasyonlar, geçici asset'ler, gün/gece, replay |
 | 4 | tamamlandı ✅ | A* yol bulma, durum makinesi, istasyon eşlemesi + son-kategori kuyruğu, oturum renkleri, 4 yönlü kapsül karakterler |
 | 5 | tamamlandı ✅ | pixel font + balonlar, detay panelleri, onay alarmı/bildirim/durum çubuğu/vinyet, Seni bekleyenler, tepsi, mini pencere + Ctrl+Alt+O, takılı ajan + hayalet oturum |
-| 6 | başlamadı | |
+| 6 | tamamlandı ✅ | subagent karakterleri (küçük sprite, agent_type etiketi), olay yönlendirme, rapor kağıdı, iç içe hiyerarşi, hover'da patron–çalışan çizgileri, Ekip bölümü |
 | 7 | başlamadı | |
 | 8 | başlamadı | |
 | 9 | başlamadı | |
@@ -60,7 +60,16 @@
 - Karakter detay paneli (gerçek uygulama): proje, oturum kimliği, başlangıç, şu anki iş, token, son 20 olay. Oda paneli: aktif oturumlar, bugünkü token, en çok kullanılan araçlar, 7 günlük çubuk grafik.
 - Testler: 48 Vitest, 8 Playwright, 45 Rust. Düzeltilenler: oda panelinde her çizimde yeni dizi döndüren seçici sonsuz render döngüsüne giriyordu; senkron `mini_toggle` komutundan pencere oluşturma Windows'ta kilitlenme riski → async; onay yanıtlanınca yapışkan balon kalıyordu; geliştirme modunda HMR ikinci sim/sahne oluşturuyordu → App değişince tam sayfa yenileme.
 
+## Faz 6 kabul kontrolü
+- ✅ `visual-qa` girişi/çıkışı: replay `subagents.jsonl` (ev3d odası): SubagentStart → `visual-qa` etiketli küçük karakter kapıdan girip patronun yanına geliyor, kendi Read'i onu kitaplığa götürüyor (patron yerinde kalıyor), SubagentStop → masaya rapor kağıdı bırakıp kapıdan çıkıyor. Kağıt 10 sn görünüyor; tıklayınca son mesaj özeti açılıyor (e2e).
+- ✅ Aynı anda 3+ subagent: visual-qa, data-qa, Explore ve Explore'un altında iç içe general-purpose aynı anda doğru karakterlerde (birim + e2e). Etiketler çakışmasın diye üst üste yığılıyor.
+- ✅ Çizgiler: fare üstüne gelmeden çizgi yok; patronun üstüne gelince 4 çizgi (iç içe olan Explore'a bağlı), iç içe subagent'ın üstüne gelince yalnızca patrona giden zincir; fare çekilince 300 ms'de soluyor (e2e). Mini pencerede/dokunmatikte tıklayınca 3 sn görünüyor.
+- ✅ Ekip bölümü: patronun detay panelinde 4 çalıştırma, süre ve sonuç; iç içe olan "alt ajanın alt ajanı" olarak işaretli (e2e).
+- Gerçek uygulama: ev3d çalışma klasörüyle Claude Code biçiminde SessionStart → 3×SubagentStart → subagent PreToolUse → SubagentStop (`last_assistant_message` ile) → Stop → SessionEnd gönderildi; hepsi 200 döndü ve doğru normalize edildi. Ana pencere kullanıcı tarafından simge durumundaydı ve mini pencere ajan-ofisi odasını gösteriyordu; kullanıcının pencerelerine dokunmamak için ev3d odasının görüntüsü yalnızca replay e2e'de kontrol edildi. Gerçek bir `visual-qa` çağrısı (komut satırı `claude` girişinin süresi dolduğu için) bir sonraki gerçek kullanımda gözle doğrulanmalı.
+- Testler: 49 Vitest, 11 Playwright, 46 Rust.
+
 ## Açık sorunlar
+- Faz 6 test olayları veritabanına `kabul-faz6-0001` adlı sahte bir oturum ekledi (ev3d odası, kapatıldı).
 - Faz 5 test olayları veritabanına `kabul-faz5-0001` adlı sahte bir oturum ekledi (kapatıldı, ajan-ofisi odası). Diğer test kayıtlarıyla birlikte temizlenebilir.
 - Faz 4 test olayları veritabanına `kabul-faz4-0001` adlı sahte bir oturum ekledi (ajan-ofisi odası). Zararsız; `lat`/`hooktest` ile birlikte temizlenebilir.
 - ~~**Uygulama kapalıyken gecikme (Faz 2)**~~ **Çözüldü (kullanıcı kararı: kapanışta kaldır).** Bu Windows'ta kapalı porta bağlantı ~2,0–2,3 sn sürüyor. Artık "⚙ Bağlantı" ekranındaki seçenek açıkken uygulama normal kapanışta hook'ları kaldırıyor, açılışta yeniden kuruyor (her yazımdan önce yedek; en yeni 5 yedek tutuluyor). Gerçek uygulamada doğrulandı: kapanıştan sonra `settings.json` kurulum öncesiyle bayt bayt aynı, açılışta 16/16 hook geri geldi. Kalan risk: uygulama çökerse veya zorla sonlandırılırsa hook'lar kalır; bir sonraki açılış/kapanışta düzelir ya da "Hook'ları kaldır" ile elle temizlenir.

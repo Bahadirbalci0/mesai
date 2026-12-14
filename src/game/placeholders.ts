@@ -211,6 +211,27 @@ export function drawBalloon(
   if (t) drawText(g, t, x0 + 12, y0 + 1, C.ink);
 }
 
+/** Subagent name tag above the head (§5.4), centred on (0, 0) bottom. Tint = highlight. */
+export function drawAgentLabel(g: Graphics, name: string) {
+  g.clear();
+  const t = ellipsize(name, 70);
+  const w = measure(t) + 4;
+  const x0 = -Math.floor(w / 2);
+  g.rect(x0, -LINE_H - 1, w, LINE_H + 1).fill(C.outline);
+  g.rect(x0 + 1, -LINE_H, w - 2, LINE_H - 1).fill(C.white);
+  drawText(g, t, x0 + 2, -LINE_H - 1, C.ink);
+}
+
+/** Report sheet left on the desk by a finished subagent (5×6 px), drawn around (0, 0). */
+export function drawPaper(g: Graphics) {
+  g.clear();
+  g.rect(-3, -4, 7, 8).fill(C.outline);
+  g.rect(-2, -3, 5, 6).fill(C.white);
+  g.rect(-1, -2, 3, 1).fill(C.steel);
+  g.rect(-1, 0, 3, 1).fill(C.steel);
+  g.rect(-1, 2, 2, 1).fill(C.steel);
+}
+
 /** Red outline around a room's floor (permission alarm). */
 export function drawRoomAlarm(g: Graphics, ox: number, oy: number) {
   g.clear();

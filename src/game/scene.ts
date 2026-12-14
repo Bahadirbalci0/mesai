@@ -6,8 +6,11 @@ import { drawCharacter, frameAt, lookFor } from "./characterArt";
 import { ambientTint, roomLightsOn } from "./daynight";
 import { footprintDepth, toScreen, toTile, WALL_TILES, TILE_H } from "./iso";
 import { C, hashColor } from "./palette";
+import { ellipsize, measure } from "./pixelFont";
 import {
+  drawAgentLabel,
   drawBalloon,
+  drawPaper,
   drawBuildingFloor,
   drawRoomAlarm,
   drawRoomShell,
@@ -19,8 +22,15 @@ import { ROOM_H, ROOM_W, STATIONS } from "./room";
 import type { CharacterSim } from "./sim";
 
 export type SceneRoom = RoomInfo & { activeSessions: number };
+/** Subagent name tags: neighbours alternate between two heights so tags never overlap. */
+const LABEL_H = 13;
+const labelOffset = (level: number) => 16 + level * LABEL_H;
+
 export type Selection =
-  { type: "char"; sessionId: string } | { type: "room"; projectId: string } | null;
+  | { type: "char"; sessionId: string }
+  | { type: "room"; projectId: string }
+  | { type: "paper"; agentType: string; text: string }
+  | null;
 
 const ROOM_COLORS = [C.blue, C.green, C.rust, C.plum, C.forest, C.wood, C.pink, C.deepTeal];
 
@@ -43,6 +53,16 @@ export class OfficeScene {
   private views = new Map<string, { g: Graphics; drawn: string; placed: string }>();
   private balloons = new Map<string, { g: Graphics; drawn: string }>();
   private alarms = new Map<string, Graphics>();
+  private labels = new Map<string, { g: Graphics; drawn: string }>();
+  private paperViews = new Map<string, Graphics>();
+  private lines = new Graphics();
+  /** Character under the mouse (or tapped: pinned for 3 s) and when the lines started to fade. */
+  private hoverId: string | null = null;
+  private pinnedUntil = 0;
+  private fadeFrom: { id: string; at: number } | null = null;
+  private linesDrawn = "";
+  private linesKey = "";
+  private labelLevel = new Map<string, number>();
   /** 0 = every animation frame; otherwise a frame budget in ms (mini window: 66 ≈ 15 fps). */
   frameMs = 0;
   onSelect: ((sel: Selection) => void) | null = null;
@@ -108,6 +128,13 @@ export class OfficeScene {
     this.views.clear();
     this.balloons.clear();
     this.alarms.clear();
+    this.labels.clear();
+    this.paperViews.clear();
+    this.lines = new Graphics();
+    this.lines.label = "team-lines";
+    this.overlayLayer.addChild(this.lines);
+    this.linesDrawn = "";
+    this.linesKey = "";
     this.placed = layoutBuilding(this.rooms);
     const size = buildingSize(Math.max(1, this.placed.length));
     this.floorLayer.addChild(drawBuildingFloor(size.w, size.h, LOBBY_H));
@@ -156,7 +183,7 @@ export class OfficeScene {
     const now = this.clock();
     sim.advance(now);
     if (this.syncChars(now)) this.renderNow();
-    if (!this.frozen && sim.animating()) {
+    if ((!this.frozen && sim.animating()) || this.linesFading()) {
       if (this.frameMs > 0)
         window.setTimeout(() => requestAnimationFrame(this.frame), this.frameMs);
       else requestAnimationFrame(this.frame);
@@ -183,22 +210,23 @@ export class OfficeScene {
         changed = true;
       }
     }
+    this.layoutLabels(sim, rooms);
     for (const c of sim.chars.values()) {
       const r = rooms.get(c.projectId);
       if (c.gone || !r) continue;
-      let v = this.views.get(c.sessionId);
+      let v = this.views.get(c.id);
       if (!v) {
         const g = new Graphics();
-        g.label = `char:${c.sessionId}`;
+        g.label = `char:${c.id}`;
         this.objectLayer.addChild(g);
         v = { g, drawn: "", placed: "" };
-        this.views.set(c.sessionId, v);
+        this.views.set(c.id, v);
       }
       const anim = sim.visibleAnim(c);
       const fr = frameAt(anim, now);
       const drawn = `${anim}|${fr}|${c.dir}`;
       if (drawn !== v.drawn) {
-        drawCharacter(v.g, lookFor(c.sessionId), anim, fr, c.dir);
+        drawCharacter(v.g, lookFor(c.id), anim, fr, c.dir, !!c.agentId);
         v.drawn = drawn;
         changed = true;
       }
@@ -212,8 +240,23 @@ export class OfficeScene {
         v.placed = placed;
         changed = true;
       }
-      if (this.syncBalloon(c.sessionId, sim, c, p.x, p.y, now)) changed = true;
+      if (this.syncBalloon(c.id, sim, c, p.x, p.y, now)) changed = true;
+      if (
+        c.agentId &&
+        this.syncLabel(c, p.x, p.y - labelOffset(this.labelLevel.get(c.id) ?? 0) + 16)
+      )
+        changed = true;
     }
+    for (const [id, l] of this.labels) {
+      const c = sim.chars.get(id);
+      if (!c || c.gone || !rooms.has(c.projectId)) {
+        l.g.destroy();
+        this.labels.delete(id);
+        changed = true;
+      }
+    }
+    if (this.syncPapers(sim, rooms)) changed = true;
+    if (this.syncLines(sim)) changed = true;
     for (const [id, b] of this.balloons) {
       const c = sim.chars.get(id);
       if (!c || c.gone || !rooms.has(c.projectId) || !sim.balloonOf(c)) {
@@ -252,7 +295,11 @@ export class OfficeScene {
       v.drawn = drawn;
       changed = true;
     }
-    const head = c.anim === "sit" || c.anim === "sit_type" ? 20 : 23;
+    const head = c.agentId
+      ? labelOffset(this.labelLevel.get(c.id) ?? 0) + LABEL_H
+      : c.anim === "sit" || c.anim === "sit_type"
+        ? 20
+        : 23;
     if (v.g.x !== x || v.g.y !== y - head) {
       v.g.position.set(x, y - head);
       changed = true;
@@ -295,7 +342,206 @@ export class OfficeScene {
     return changed;
   }
 
-  /** Projects with a permission wait (for the status bar / panel). */
+  /** Keys of the characters linked to the hovered one: its whole team (boss) or its chain up. */
+  private linkedTo(sim: CharacterSim, id: string): [string, string][] {
+    const c = sim.chars.get(id);
+    if (!c || c.gone) return [];
+    const pairs: [string, string][] = [];
+    if (c.agentId) {
+      let cur: typeof c | undefined = c;
+      while (cur?.parentId) {
+        const parent = sim.chars.get(cur.parentId);
+        if (!parent || parent.gone) break;
+        pairs.push([cur.id, parent.id]);
+        cur = parent;
+      }
+    } else {
+      for (const s of sim.subagentsOf(c.sessionId))
+        if (s.parentId && s.mode !== "leaving") pairs.push([s.id, s.parentId]);
+    }
+    return pairs;
+  }
+
+  /** Line fade/pin timing uses wall-clock time (works in replay freeze mode too). */
+  private linesFading(now = performance.now()): boolean {
+    return (!!this.fadeFrom && now - this.fadeFrom.at < 300) || now < this.pinnedUntil + 300;
+  }
+
+  /** Visible team lines (for tests): [child, parent] pairs and their alpha. */
+  get teamLines(): { pairs: [string, string][]; alpha: number } {
+    const pairs = this.lines.visible
+      ? (this.linesDrawn
+          .split(";")
+          .filter(Boolean)
+          .map((p) => p.split(">")) as [string, string][])
+      : [];
+    return { pairs, alpha: this.lines.visible ? this.lines.alpha : 0 };
+  }
+
+  /** Dotted boss–worker lines (§5.7.12): only while the mouse is over a character, then fade 300 ms. */
+  private syncLines(sim: CharacterSim): boolean {
+    const now = performance.now();
+    let id = this.hoverId;
+    if (!id && now < this.pinnedUntil && this.fadeFrom) id = this.fadeFrom.id;
+    let alpha = 1;
+    if (!id && this.fadeFrom) {
+      const k = (now - this.fadeFrom.at) / 300;
+      if (k < 1) {
+        id = this.fadeFrom.id;
+        alpha = Math.min(1, Math.max(0, 1 - k));
+      }
+    }
+    const pairs = id ? this.linkedTo(sim, id) : [];
+    const pos = (k: string) => {
+      const v = this.views.get(k);
+      if (!v) return null;
+      const small = !!sim.chars.get(k)?.agentId;
+      return { x: Math.round(v.g.x), y: Math.round(v.g.y - (small ? 7 : 10)) };
+    };
+    const segs = pairs.map(([a, b]) => [a, b, pos(a), pos(b)] as const).filter((s) => s[2] && s[3]);
+    const highlight = new Set(id ? [id, ...pairs.flat()] : []);
+    let changed = false;
+    for (const [k, l] of this.labels) {
+      const tint = highlight.has(k) ? 0xfee761 : 0xffffff;
+      if (l.g.tint !== tint) {
+        l.g.tint = tint;
+        changed = true;
+      }
+    }
+    const key =
+      segs.map(([a, b, p, q]) => `${a}>${b}@${p!.x},${p!.y},${q!.x},${q!.y}`).join(";") +
+      `|${alpha.toFixed(2)}`;
+    if (key === this.linesKey) return changed;
+    this.linesKey = key;
+    this.lines.clear();
+    for (const [, b, p, q] of segs) {
+      const color = lookFor(sim.chars.get(b)?.sessionId ?? b).shirt;
+      const dx = q!.x - p!.x;
+      const dy = q!.y - p!.y;
+      const n = Math.max(1, Math.abs(dx), Math.abs(dy));
+      for (let i = 0; i <= n; i += 3)
+        this.lines
+          .rect(Math.round(p!.x + (dx * i) / n), Math.round(p!.y + (dy * i) / n), 1, 1)
+          .fill(color);
+    }
+    this.lines.alpha = alpha;
+    this.lines.visible = segs.length > 0 && alpha > 0;
+    this.linesDrawn = segs.map(([a, b]) => `${a}>${b}`).join(";");
+    return true;
+  }
+
+  /** Greedy stacking: a tag moves one level up while it overlaps a tag already placed. */
+  private layoutLabels(sim: CharacterSim, rooms: Map<string, PlacedRoom>) {
+    const items = sim
+      .list()
+      .filter((c) => c.agentId && !c.gone && rooms.has(c.projectId))
+      .map((c) => {
+        const r = rooms.get(c.projectId)!;
+        const p = toScreen(r.ox + c.x + 0.5, r.oy + c.y + 0.5);
+        const w = measure(ellipsize(c.agentType, 70)) + 4;
+        return { id: c.id, x: Math.round(p.x - w / 2), y: Math.round(p.y), w };
+      })
+      .sort((a, b) => b.y - a.y || a.x - b.x);
+    const placed: { x: number; y: number; w: number }[] = [];
+    this.labelLevel.clear();
+    for (const it of items) {
+      let level = 0;
+      const top = () => it.y - labelOffset(level) - LABEL_H;
+      const hit = () =>
+        placed.some(
+          (q) => it.x < q.x + q.w + 1 && q.x < it.x + it.w + 1 && Math.abs(top() - q.y) < LABEL_H,
+        );
+      while (level < 4 && hit()) level++;
+      placed.push({ x: it.x, y: top(), w: it.w });
+      this.labelLevel.set(it.id, level);
+    }
+  }
+
+  private syncLabel(c: { id: string; agentType: string }, x: number, y: number): boolean {
+    let l = this.labels.get(c.id);
+    if (!l) {
+      const g = new Graphics();
+      g.label = `agent-label:${c.id}`;
+      this.overlayLayer.addChild(g);
+      l = { g, drawn: "" };
+      this.labels.set(c.id, l);
+    }
+    let changed = false;
+    if (l.drawn !== c.agentType) {
+      drawAgentLabel(l.g, c.agentType);
+      l.drawn = c.agentType;
+      changed = true;
+    }
+    if (l.g.x !== x || l.g.y !== y - 16) {
+      l.g.position.set(x, y - 16);
+      changed = true;
+    }
+    return changed;
+  }
+
+  private syncPapers(sim: CharacterSim, rooms: Map<string, PlacedRoom>): boolean {
+    let changed = false;
+    const live = new Set(sim.papers.map((p) => p.id));
+    for (const [id, g] of this.paperViews)
+      if (!live.has(id)) {
+        g.destroy();
+        this.paperViews.delete(id);
+        changed = true;
+      }
+    const onTile = new Map<string, number>();
+    for (const p of sim.papers) {
+      const r = rooms.get(p.projectId);
+      const k = `${p.projectId}:${p.x},${p.y}`;
+      const n = onTile.get(k) ?? 0;
+      onTile.set(k, n + 1);
+      if (!r || this.paperViews.has(p.id)) continue;
+      const g = new Graphics();
+      g.label = `paper:${p.id}`;
+      drawPaper(g);
+      const at = toScreen(r.ox + p.x + 0.5, r.oy + p.y + 0.5);
+      g.position.set(at.x - 6 + n * 5, at.y - 10 - n * 2);
+      g.zIndex = Math.floor((r.ox + p.x + r.oy + p.y) * 100) + 60;
+      this.objectLayer.addChild(g);
+      this.paperViews.set(p.id, g);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /** Mouse over the scene (CSS pixels): which character, for the team lines. */
+  hoverAt(px: number, py: number) {
+    const id = this.charAt(px, py);
+    this.setHover(id);
+  }
+
+  setHover(id: string | null) {
+    if (id === this.hoverId) return;
+    if (this.hoverId) this.fadeFrom = { id: this.hoverId, at: performance.now() };
+    this.hoverId = id;
+    this.wake();
+  }
+
+  /** Touch / mini window: show the lines of a tapped character for 3 s. */
+  pinLines(id: string) {
+    this.fadeFrom = { id, at: performance.now() + 3000 };
+    this.pinnedUntil = performance.now() + 3000;
+    this.wake();
+  }
+
+  private charAt(px: number, py: number): string | null {
+    const wx = (px - this.cam.x) / this.cam.zoom;
+    const wy = (py - this.cam.y) / this.cam.zoom;
+    let best: { id: string; z: number } | null = null;
+    for (const [id, v] of this.views) {
+      const g = v.g;
+      const small = id.includes("#");
+      const top = small ? 15 : 26;
+      if (wx >= g.x - 6 && wx <= g.x + 6 && wy >= g.y - top && wy <= g.y + 2)
+        if (!best || g.zIndex > best.z) best = { id, z: g.zIndex };
+    }
+    return best?.id ?? null;
+  }
+
   focusChar(sessionId: string, zoom = 3) {
     const c = this.sim?.chars.get(sessionId);
     const r = c && this.placed.find((p) => p.id === c.projectId);
@@ -321,13 +567,19 @@ export class OfficeScene {
   pick(px: number, py: number): Selection {
     const wx = (px - this.cam.x) / this.cam.zoom;
     const wy = (py - this.cam.y) / this.cam.zoom;
-    let best: { id: string; z: number } | null = null;
-    for (const [id, v] of this.views) {
-      const g = v.g;
-      if (wx >= g.x - 7 && wx <= g.x + 7 && wy >= g.y - 26 && wy <= g.y + 2)
-        if (!best || g.zIndex > best.z) best = { id, z: g.zIndex };
+    let paper: { p: NonNullable<CharacterSim["papers"]>[number]; d: number } | null = null;
+    for (const p of this.sim?.papers ?? []) {
+      const g = this.paperViews.get(p.id);
+      if (!g || wx < g.x - 4 || wx > g.x + 4 || wy < g.y - 4 || wy > g.y + 4) continue;
+      const d = Math.abs(wx - g.x) + Math.abs(wy - g.y);
+      if (!paper || d < paper.d) paper = { p, d };
     }
-    if (best) return { type: "char", sessionId: best.id };
+    if (paper) return { type: "paper", agentType: paper.p.agentType, text: paper.p.text };
+    const id = this.charAt(px, py);
+    if (id) {
+      if (this.frameMs > 0 || matchMedia("(hover: none)").matches) this.pinLines(id);
+      return { type: "char", sessionId: this.sim?.chars.get(id)?.sessionId ?? id };
+    }
     const i = this.roomAtScreen(px, py);
     return i >= 0 ? { type: "room", projectId: this.placed[i].id } : null;
   }
@@ -434,7 +686,11 @@ export class OfficeScene {
       el.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => {
-      if (!drag) return;
+      if (!drag) {
+        const r = el.parentElement!.getBoundingClientRect();
+        this.hoverAt(e.clientX - r.left, e.clientY - r.top);
+        return;
+      }
       this.userTouchedCamera = true;
       this.setCamera(pan(this.cam, e.clientX - drag.x, e.clientY - drag.y));
       drag = { x: e.clientX, y: e.clientY };
@@ -477,6 +733,8 @@ export class OfficeScene {
     };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
+    const leave = () => this.setHover(null);
+    el.addEventListener("pointerleave", leave);
     el.addEventListener("pointerup", up);
     el.addEventListener("wheel", wheel, { passive: false });
     el.addEventListener("dblclick", dbl);
@@ -484,6 +742,7 @@ export class OfficeScene {
     this.cleanup.push(() => {
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerleave", leave);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("wheel", wheel);
       el.removeEventListener("dblclick", dbl);

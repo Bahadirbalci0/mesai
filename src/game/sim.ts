@@ -48,7 +48,16 @@ export function iconFor(category: ToolCategory): IconName {
 type Mode = "walking" | "working" | "desk" | "error" | "coffee" | "leaving";
 
 export type Character = {
+  /** Map key: the session id for a main character, `${sessionId}#${agentId}` for a subagent. */
+  id: string;
   sessionId: string;
+  /** Subagent (§5.4): small character with an agent_type label, standing by its parent. */
+  agentId: string | null;
+  agentType: string;
+  /** Map key of the parent (boss) character; null for main characters. */
+  parentId: string | null;
+  /** Arrival order among the session's subagents (name tags alternate height by it). */
+  slot: number;
   projectId: string;
   /** Continuous tile position inside the room. */
   x: number;
@@ -79,10 +88,36 @@ export type Character = {
   failAt: number | null;
 };
 
+/** One subagent run, for the boss's "Ekip" section (§5.7.12). */
+export type TeamEntry = {
+  id: string;
+  agentId: string;
+  agentType: string;
+  parentId: string;
+  start: number;
+  end: number | null;
+};
+
+/** Report sheet a finished subagent leaves on the boss's desk (§5.4): visible 10 s. */
+export type Paper = {
+  id: string;
+  sessionId: string;
+  projectId: string;
+  x: number;
+  y: number;
+  agentType: string;
+  text: string;
+  until: number;
+};
+export const PAPER_MS = 10_000;
+
 export type TraceEntry = { ts: number; sessionId: string; projectId: string; text: string };
 
 type Ev = Pick<AgentEvent, "kind" | "sessionId" | "projectId"> &
-  Partial<Pick<AgentEvent, "agentId" | "tool">>;
+  Partial<Pick<AgentEvent, "agentId" | "agentType" | "tool" | "text">> & {
+    /** Parent subagent for nested runs, when the source knows it (replay fixtures). */
+    parentAgentId?: string;
+  };
 
 const SPEED = 4; // tiles per second
 const STEP_MS = 50;
@@ -171,6 +206,8 @@ function faceTile(s: Station): Tile {
 
 export class CharacterSim {
   readonly chars = new Map<string, Character>();
+  readonly teams = new Map<string, TeamEntry[]>();
+  papers: Paper[] = [];
   private t = 0;
   private trace: TraceEntry[] = [];
   onTrace: ((e: TraceEntry) => void) | null = null;
@@ -193,17 +230,77 @@ export class CharacterSim {
   apply(e: Ev, ts: number) {
     this.sync(ts);
     if (e.agentId) {
-      // subagent events belong to Faz 6; only make sure the main character exists
-      this.ensure(e);
+      this.applySub(e);
       return;
     }
     if (e.kind === "session_end") {
       const c = this.chars.get(e.sessionId);
-      if (c && c.mode !== "leaving") this.leave(c);
+      if (c && c.mode !== "leaving") {
+        for (const o of this.chars.values())
+          if (o.agentId && o.sessionId === c.sessionId && o.mode !== "leaving") this.leave(o);
+        this.leave(c);
+      }
       return;
     }
     const c = this.ensure(e);
     if (c.mode === "leaving") return;
+    this.handle(c, e);
+  }
+
+  /** Subagent events (§5.4): start → small character walks in next to its parent; its own tool
+   * events move it; stop → leaves a report sheet on the boss's desk and walks out. */
+  private applySub(e: Ev) {
+    const boss = this.ensure(e);
+    if (boss.mode === "leaving") return;
+    const id = `${e.sessionId}#${e.agentId}`;
+    const team = this.teams.get(e.sessionId) ?? [];
+    this.teams.set(e.sessionId, team);
+    if (e.kind === "subagent_stop") {
+      const run = team.find((r) => r.id === id && r.end === null);
+      if (run) run.end = this.t;
+      const c = this.chars.get(id);
+      if (!c || c.mode === "leaving") return;
+      const home = this.homeTile(boss);
+      const desk = boss.desk !== null ? faceTile(DESKS[boss.desk]) : home;
+      this.papers.push({
+        id,
+        sessionId: e.sessionId,
+        projectId: c.projectId,
+        x: desk.x,
+        y: desk.y,
+        agentType: c.agentType,
+        text: e.text ?? "",
+        until: this.t + PAPER_MS,
+      });
+      this.log(c, "rapor bıraktı");
+      this.leave(c);
+      return;
+    }
+    let c = this.chars.get(id);
+    if (!c || c.mode === "leaving") {
+      const parentKey = e.parentAgentId ? `${e.sessionId}#${e.parentAgentId}` : e.sessionId;
+      const parentId = this.chars.has(parentKey) ? parentKey : e.sessionId;
+      c = this.create(id, e.sessionId, boss.projectId, {
+        agentId: e.agentId!,
+        agentType: e.agentType || e.agentId!.slice(0, 8),
+        parentId,
+      });
+      team.push({
+        id,
+        agentId: e.agentId!,
+        agentType: c.agentType,
+        parentId,
+        start: this.t,
+        end: null,
+      });
+      this.log(c, "kapıdan girdi");
+      this.goDesk(c, "idle");
+    }
+    if (e.kind === "subagent_start" || e.kind === "session_start") return;
+    this.handle(c, e);
+  }
+
+  private handle(c: Character, e: Ev) {
     if (c.waiting && e.kind !== "permission_wait" && e.kind !== "notification") {
       // permission answered: the sticky "Onay: …" balloon turns into a normal one and shrinks
       c.waiting = false;
@@ -248,6 +345,14 @@ export class CharacterSim {
         break;
       }
       case "idle":
+        // the turn is over: any subagent still around is done too
+        for (const o of this.chars.values())
+          if (!c.agentId && o.agentId && o.sessionId === c.sessionId && o.mode !== "leaving") {
+            const run = this.teams.get(c.sessionId)?.find((r) => r.id === o.id && r.end === null);
+            if (run) run.end = this.t;
+            this.leave(o);
+          }
+        if (c.agentId) break;
         c.idleSince = this.t;
         c.doneAt = this.t;
         c.balloon = null;
@@ -268,15 +373,20 @@ export class CharacterSim {
         this.goDesk(c, "sit_type");
         break;
       default:
-        break; // session_start, notification, task_*, subagent_* (Faz 6)
+        break; // session_start, notification, task_*, subagent_* without agent id
     }
+  }
+
+  /** Subagents of a session (direct and nested). */
+  subagentsOf(sessionId: string): Character[] {
+    return this.list().filter((c) => c.agentId && c.sessionId === sessionId && !c.gone);
   }
 
   /** Put an already-running session at its desk without the walk-in (app start). */
   spawnSeated(sessionId: string, projectId: string, ts: number) {
     if (this.chars.has(sessionId)) return;
     this.sync(ts);
-    const c = this.create(sessionId, projectId);
+    const c = this.create(sessionId, sessionId, projectId);
     const home = this.homeTile(c);
     c.x = home.x;
     c.y = home.y;
@@ -355,10 +465,13 @@ export class CharacterSim {
       ];
       for (const d of cands) if (d !== null && (best === null || d < best)) best = d;
     }
+    for (const p of this.papers) if (best === null || p.until < best) best = p.until;
     return best;
   }
 
   private fireTimers() {
+    if (this.papers.some((p) => this.t >= p.until))
+      this.papers = this.papers.filter((p) => this.t < p.until);
     for (const c of this.chars.values()) {
       if (c.until !== null && this.t >= c.until && !c.path.length) {
         c.until = null;
@@ -366,6 +479,7 @@ export class CharacterSim {
       }
       if (
         c.mode === "desk" &&
+        !c.agentId &&
         !c.path.length &&
         !c.waiting &&
         c.idleSince !== null &&
@@ -423,9 +537,19 @@ export class CharacterSim {
 
   // ---------- helpers ----------
 
-  private create(sessionId: string, projectId: string): Character {
+  private create(
+    id: string,
+    sessionId: string,
+    projectId: string,
+    sub?: { agentId: string; agentType: string; parentId: string },
+  ): Character {
     const c: Character = {
+      id,
       sessionId,
+      agentId: sub?.agentId ?? null,
+      agentType: sub?.agentType ?? "",
+      parentId: sub?.parentId ?? null,
+      slot: sub ? this.list().filter((o) => o.agentId && o.sessionId === sessionId).length : 0,
       projectId,
       x: DOOR.x,
       y: DOOR.y,
@@ -448,33 +572,66 @@ export class CharacterSim {
       doneAt: null,
       failAt: null,
     };
-    const used = new Set(
-      this.list()
-        .filter((o) => o.projectId === projectId && o.mode !== "leaving")
-        .map((o) => o.desk),
-    );
-    const free = DESKS.findIndex((_, i) => !used.has(i));
-    c.desk = free >= 0 ? free : null;
-    this.chars.set(sessionId, c);
+    if (!sub) {
+      const used = new Set(
+        this.list()
+          .filter((o) => o.projectId === projectId && o.mode !== "leaving")
+          .map((o) => o.desk),
+      );
+      const free = DESKS.findIndex((_, i) => !used.has(i));
+      c.desk = free >= 0 ? free : null;
+    }
+    this.chars.set(id, c);
     return c;
   }
 
   private ensure(e: Ev): Character {
     const have = this.chars.get(e.sessionId);
     if (have) return have;
-    const c = this.create(e.sessionId, e.projectId);
+    const c = this.create(e.sessionId, e.sessionId, e.projectId);
     this.log(c, "kapıdan girdi");
     this.goDesk(c, "sit");
     return c;
   }
 
   private homeTile(c: Character): Tile {
+    if (c.agentId) {
+      // next to the boss's place, never on it
+      const boss = this.chars.get(c.sessionId);
+      const at = boss ? this.homeTile(boss) : { x: 5, y: 4 };
+      // prefer tiles in front of the desk (nearer the viewer) so desks never hide them
+      const taken = this.taken(c);
+      for (const [dx, dy] of [
+        [0, 1],
+        [1, 1],
+        [-1, 1],
+        [1, 0],
+        [0, 2],
+        [1, 2],
+        [-1, 2],
+        [2, 1],
+        [-1, 0],
+        [2, 0],
+      ]) {
+        const t = { x: at.x + dx, y: at.y + dy };
+        if (t.x < 0 || t.y < 0 || t.x >= ROOM_W || t.y >= ROOM_H) continue;
+        if (!BLOCKED.has(key(t)) && !taken.has(key(t))) return t;
+      }
+      return this.freeTileNear({ x: at.x, y: at.y + 1 }, c) ?? at;
+    }
     if (c.desk !== null) return DESKS[c.desk].access;
     // more than four sessions: stand somewhere near the middle
     return this.freeTileNear({ x: 5, y: 4 }, c) ?? { x: 5, y: 4 };
   }
 
   private goDesk(c: Character, anim: Anim, mode: Mode = "desk") {
+    if (c.agentId) {
+      const boss = this.chars.get(c.sessionId);
+      const face = boss ? { x: Math.round(boss.x), y: Math.round(boss.y) } : null;
+      const sitAnim: Anim = anim === "sit" || anim === "sit_type" ? "idle" : anim;
+      this.goTo(c, this.homeTile(c), { mode, anim: sitAnim, place: "patronun yanı", face }, true);
+      return;
+    }
     const face = c.desk !== null ? faceTile(DESKS[c.desk]) : null;
     this.goTo(c, this.homeTile(c), { mode, anim, place: PLACE.desk, face }, true);
   }
@@ -601,7 +758,8 @@ export class CharacterSim {
   }
 
   private log(c: Character, text: string) {
-    const e = { ts: this.t, sessionId: c.sessionId, projectId: c.projectId, text };
+    const who = c.agentId ? `${c.sessionId} › ${c.agentType}` : c.sessionId;
+    const e = { ts: this.t, sessionId: who, projectId: c.projectId, text };
     this.trace.push(e);
     if (this.trace.length > 200) this.trace.shift();
     this.onTrace?.(e);

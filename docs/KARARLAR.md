@@ -35,3 +35,8 @@
 - **Faz 5 — Otomatik odaklama:** Onay isteğinde kamera karaktere kayar ve kırmızı vinyet açılır; kullanıcı son 5 sn içinde sahneyle etkileşimdeyse (sürükleme, tekerlek, tıklama, rakam tuşu) yalnızca panel satırı yanıp söner. Ayar: panel altındaki kutucuk (`ui_autofocus`).
 - **Faz 5 — Mini pencere:** Ayrı webview (`index.html#mini`), aynı sahne kodu, en fazla 15 fps. Modlar: otomatik / sabit oda / pano; saydamlık %40–100 (CSS). Konum/boyut ve açık durumu `settings`'te. Pencere oluşturan komutlar async (Windows'ta senkron komuttan pencere oluşturmak kilitleniyor).
 - **Faz 5 — Bağımlılık notu:** `tauri-plugin-notification` → `notify-rust` → `zbus` zinciri yalnızca Linux'ta derlenen paketler (`zocket`, `zruntime`) getiriyor; Windows hedefinde derlenmiyor.
+- **Faz 6 — Subagent kimliği:** Karakter anahtarı `<session_id>#<agent_id>`. `agent_id` taşıyan her olay o karaktere gider; ana karakter etkilenmez. Hook verisi ebeveyn subagent'ı söylemediği için varsayılan ebeveyn ana oturum; olayda `parentAgentId` varsa (replay/ileride) ağaç kuruluyor.
+- **Faz 6 — Bitiş:** SubagentStop gelmezse (yalnızca transcript kaynağı) ana oturumun Stop'u (tur bitti) kalan subagent'ları çıkarıyor; böylece kimse ofiste asılı kalmıyor.
+- **Faz 6 — Yerleşim:** Subagent'lar patronun masa karosunun önündeki (izleyiciye yakın) boş karolara diziliyor ki masa onları örtmesin. Etiketler çakışırsa açgözlü yığınlama ile bir kat yukarı çıkıyor; balon etiketin üstünde.
+- **Faz 6 — Çizgi zamanlaması:** Hover/solma süresi sim saatiyle değil gerçek zamanla (`performance.now`) ölçülüyor; replay freeze modunda da çalışıyor.
+- **Faz 6 — Rapor metni:** SubagentStop'taki `last_assistant_message` (varsa) 240 karaktere kısaltılıp kağıda yazılıyor; alan yoksa "Özet yok".

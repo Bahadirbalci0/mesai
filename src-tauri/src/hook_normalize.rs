@@ -64,12 +64,14 @@ pub fn normalize_hook(v: &Value, now_ms: i64, id: String) -> Option<AgentEvent> 
     });
     let text = match kind {
         Kind::Prompt => s(v, "prompt"),
+        // report sheet summary (§5.4); field present in newer Claude Code versions
+        Kind::SubagentStop => s(v, "last_assistant_message"),
         Kind::Notification => s(v, "message"),
         Kind::TaskCreated | Kind::TaskDone => s(v, "task_subject"),
         Kind::ToolFail => s(v, "error"),
         _ => None,
     }
-    .map(|t| short_text(&t, 80));
+    .map(|t| short_text(&t, if kind == Kind::SubagentStop { 240 } else { 80 }));
     Some(AgentEvent {
         id,
         ts: now_ms,
@@ -104,6 +106,17 @@ mod tests {
         assert_eq!(e.kind, Kind::ToolStart);
         assert_eq!(e.tool.unwrap().category, ToolCategory::Test);
         assert_eq!(e.tool_use_id.as_deref(), Some("toolu_1"));
+    }
+
+    #[test]
+    fn subagent_stop_keeps_last_message() {
+        let e = n(
+            json!({"session_id":"s","hook_event_name":"SubagentStop","agent_id":"a1",
+            "agent_type":"visual-qa","last_assistant_message":"5 kare kontrol edildi, sorun yok"}),
+        )
+        .unwrap();
+        assert_eq!(e.text.as_deref(), Some("5 kare kontrol edildi, sorun yok"));
+        assert_eq!(e.agent_type.as_deref(), Some("visual-qa"));
     }
 
     #[test]

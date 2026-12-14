@@ -167,14 +167,15 @@ describe("CharacterSim", () => {
     expect(at()).toEqual(acc("workshop"));
   });
 
-  it("events for a session never seen before spawn it; subagent events do not move it", () => {
+  it("events for a session never seen before spawn it; subagent events move only the subagent", () => {
     const { sim, ev, wait, at } = setup();
     ev("tool_start", { tool: { name: "Read", category: "read", summary: "x" } });
     wait(10_000);
     expect(at()).toEqual(acc("bookshelf"));
     ev("tool_start", { agentId: "a1", tool: { name: "Bash", category: "test", summary: "t" } });
     wait(10_000);
-    expect(sim.chars.size).toBe(1);
+    expect(at()).toEqual(acc("bookshelf"));
+    expect([...sim.chars.keys()].filter((k) => k.includes("#"))).toHaveLength(1);
   });
 
   it("spawnSeated places a running session at its desk instantly", () => {
@@ -232,5 +233,48 @@ describe("CharacterSim", () => {
     expect(c.job).toBe("git push");
     sim.advance(t0 + 5000 + BALLOON_FULL_MS + 10);
     expect(sim.balloonOf(c)?.full).toBe(false);
+  });
+
+  it("subagents: own small characters next to the boss, report sheet, nested parent", () => {
+    const sim = new CharacterSim();
+    const t0 = 1_000_000;
+    const ev = (kind: string, extra: Record<string, unknown>, ts: number) =>
+      sim.apply({ kind, sessionId: "b", projectId: "p", ...extra } as never, ts);
+    ev("session_start", {}, t0);
+    ev("subagent_start", { agentId: "v", agentType: "visual-qa" }, t0 + 1000);
+    ev("subagent_start", { agentId: "d", agentType: "data-qa" }, t0 + 1100);
+    ev("subagent_start", { agentId: "e", agentType: "Explore" }, t0 + 1200);
+    ev("subagent_start", { agentId: "g", agentType: "gp", parentAgentId: "e" }, t0 + 1300);
+    sim.advance(t0 + 8000);
+    const subs = sim.subagentsOf("b");
+    expect(subs.map((c) => c.agentType).sort()).toEqual(["Explore", "data-qa", "gp", "visual-qa"]);
+    expect(sim.chars.get("b#g")!.parentId).toBe("b#e");
+    expect(sim.chars.get("b#v")!.parentId).toBe("b");
+    // four different tiles, none on the boss
+    const tiles = new Set([...subs, sim.chars.get("b")!].map((c) => `${c.x},${c.y}`));
+    expect(tiles.size).toBe(5);
+    // a subagent's tool goes to its own character, the boss stays
+    const boss = sim.chars.get("b")!;
+    const bx = boss.x;
+    ev(
+      "tool_start",
+      { agentId: "v", tool: { name: "Read", category: "read", summary: "a.png" } },
+      t0 + 9000,
+    );
+    sim.advance(t0 + 14_000);
+    expect(sim.chars.get("b#v")!.place).toBe("kitaplık");
+    expect(boss.x).toBe(bx);
+    // stop → report sheet for 10 s, walks out
+    ev("subagent_stop", { agentId: "v", text: "tamam" }, t0 + 15_000);
+    expect(sim.papers.map((p) => [p.agentType, p.text])).toEqual([["visual-qa", "tamam"]]);
+    sim.advance(t0 + 26_000);
+    expect(sim.papers).toEqual([]);
+    expect(sim.chars.has("b#v")).toBe(false);
+    expect(sim.teams.get("b")!.find((r) => r.agentId === "v")!.end).toBe(t0 + 15_000);
+    // end of turn: remaining subagents leave
+    ev("idle", {}, t0 + 30_000);
+    sim.advance(t0 + 45_000);
+    expect(sim.subagentsOf("b")).toEqual([]);
+    expect(sim.chars.has("b")).toBe(true);
   });
 });
