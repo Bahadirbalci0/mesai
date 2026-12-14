@@ -19,7 +19,9 @@ import { StatusBar } from "./ui/StatusBar";
 import { type UsageReport, UsagePanel } from "./ui/UsagePanel";
 import { GazettePanel } from "./ui/GazettePanel";
 import { type Board, type Celebration, useBoards } from "./boards";
-import { playBell, playFanfare, playRocket } from "./audio";
+import { playSound, type SoundEvent } from "./audio";
+import { type AchSnapshot, type Award, useAch } from "./achievements";
+import { AchievementsPanel, AchievementToasts } from "./ui/AchievementsPanel";
 import { WaitingPanel } from "./ui/WaitingPanel";
 
 const replayOpts = readReplayOptions(window.location.search);
@@ -65,13 +67,39 @@ const pendingCelebrations: Celebration[] = [];
 let pendingFocus: string | null = null;
 
 function celebrate(scene: OfficeScene | null, c: Celebration, sound: boolean) {
-  if (c.kind === "push") sim.cheer(c.projectId, c.ts);
+  if (c.kind === "push") {
+    sim.cheer(c.projectId, c.ts);
+    scene?.cat.jump(c.ts);
+  }
   if (scene) scene.celebrate(c);
   else pendingCelebrations.push(c);
-  if (!sound) return;
-  if (c.kind === "commit") playBell();
-  else if (c.kind === "push") playRocket();
-  else playFanfare();
+  if (sound) playSound(c.kind, c.projectId);
+}
+
+/** Event → sound (§5.7.11). Subagent tool calls stay quiet. */
+const EVENT_SOUND: Partial<Record<AgentEvent["kind"], SoundEvent>> = {
+  tool_start: "tool_start",
+  tool_ok: "tool_ok",
+  tool_fail: "tool_fail",
+  permission_wait: "permission",
+  idle: "done",
+  subagent_start: "subagent_in",
+  subagent_stop: "subagent_out",
+};
+function eventSound(e: AgentEvent) {
+  const s = EVENT_SOUND[e.kind];
+  if (!s || (e.agentId && s.startsWith("tool_"))) return;
+  playSound(s, e.projectId);
+}
+
+/** XP / badge snapshot → store + trophy case and door plaques. */
+function applyLevels(scene: OfficeScene | null, s: AchSnapshot) {
+  useAch.getState().set(s);
+  scene?.setLevels(
+    s.global.level,
+    s.badges.filter((b) => b.earnedAt !== null).length,
+    new Map(Object.entries(s.projects).map(([k, v]) => [k, v.level])),
+  );
 }
 
 /** Events listeners outside React (auto-focus, mini refocus) subscribe here. */
@@ -107,6 +135,20 @@ export default function App() {
         useLive.getState().set({ vignette: true });
         pendingFocus = null;
       }
+      void getPref("ui_cat_name", "Tekir").then((n) => (scene.catName = n));
+      window.addEventListener("ajan-cat-name", (e) => {
+        scene.catName = (e as CustomEvent<string>).detail;
+      });
+      scene.onCat = (what) => {
+        playSound("cat");
+        if (what === "pet" && inTauri && !replayOpts) void invoke("cat_pet");
+      };
+      const snap = useAch.getState().snap;
+      if (snap) applyLevels(scene, snap);
+      else if (replayOpts)
+        void import("../tests/fixtures/achievements/demo.json").then((m) =>
+          applyLevels(sceneRef.current, m.default as unknown as AchSnapshot),
+        );
       scene.setContext([...replayContext.values()]);
       scene.setRoomTokens([...replayTokens].map(([id, total]) => ({ id, total })));
     });
@@ -191,6 +233,9 @@ export default function App() {
       sceneRef.current?.wake();
       refreshLive();
     });
+    void invoke<AchSnapshot | null>("achievements_get").then(
+      (s) => s && applyLevels(sceneRef.current, s),
+    );
     void invoke<Board[]>("boards_get").then((bs) => {
       useBoards.getState().setAll(bs);
       sceneRef.current?.setBoards(bs);
@@ -201,6 +246,7 @@ export default function App() {
           applyEvent(e, e.ts);
           sim.apply(e, Date.now());
           eventHooks.forEach((h) => h(e));
+          eventSound(e);
         }
         sceneRef.current?.wake();
         refreshLive();
@@ -212,6 +258,11 @@ export default function App() {
       listen<Celebration>("celebrate", (c) =>
         celebrate(sceneRef.current, { ...c, ts: Date.now() }, true),
       ),
+      listen<Award>("achievement", (a) => {
+        useAch.getState().toast(a);
+        playSound("achievement");
+      }),
+      listen<AchSnapshot>("xp-update", (s) => applyLevels(sceneRef.current, s)),
       listen<Alert[]>("agent-alerts", (alerts) => {
         for (const a of alerts) sim.setAlert(a.sessionId, a.kind, a.text, Date.now());
         sceneRef.current?.wake();
@@ -266,7 +317,7 @@ export default function App() {
   return <MainChrome hostRef={hostRef} sceneRef={sceneRef} panel={panel} setPanel={setPanel} />;
 }
 
-type Panel = "debug" | "hooks" | "usage" | "gazette" | null;
+type Panel = "debug" | "hooks" | "usage" | "gazette" | "trophies" | null;
 
 function MainChrome({
   hostRef,
@@ -308,9 +359,10 @@ function MainChrome({
       if (sc && !sc.onTooltip) sc.onTooltip = (text, x, y) => setTip(text ? { text, x, y } : null);
       if (sc && !sc.onSelect) {
         sc.onSelect = (s) => {
-          if (s?.type === "gazette") {
+          if (s?.type === "cat") return;
+          if (s?.type === "gazette" || s?.type === "trophies") {
             setSel(null);
-            setPanel("gazette");
+            setPanel(s.type);
             return;
           }
           setSel(s);
@@ -397,6 +449,16 @@ function MainChrome({
           📰 Gazete
         </button>
         <button
+          className={panel === "trophies" ? "on" : ""}
+          data-testid="trophies-button"
+          onClick={() => {
+            setSel(null);
+            setPanel((p) => (p === "trophies" ? null : "trophies"));
+          }}
+        >
+          🏆 Başarımlar
+        </button>
+        <button
           className={panel === "usage" ? "on" : ""}
           data-testid="usage-button"
           onClick={() => {
@@ -429,6 +491,10 @@ function MainChrome({
       {panel === "debug" && <DebugPanel />}
       {panel === "usage" && <UsagePanel onClose={() => setPanel(null)} demo={demoUsage} />}
       {panel === "gazette" && <GazettePanel onClose={() => setPanel(null)} demo={!!replayOpts} />}
+      {panel === "trophies" && (
+        <AchievementsPanel onClose={() => setPanel(null)} demo={!!replayOpts} />
+      )}
+      <AchievementToasts />
       {tip && (
         <div
           className="scene-tip"

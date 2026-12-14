@@ -1,3 +1,4 @@
+pub mod achievements;
 pub mod boards;
 pub mod commands;
 pub mod db;
@@ -13,6 +14,7 @@ pub mod ingest;
 pub mod live;
 pub mod progress;
 pub mod projects;
+pub mod sounds;
 pub mod transcript;
 pub mod usage;
 pub mod watchdog;
@@ -60,10 +62,10 @@ pub fn run() {
                 }
                 None => eprintln!("no free port in 47821-47830; hooks disabled"),
             }
-            if hook_rx.is_some() {
-                if let Some(r) = hooks_ops::on_startup(&db) {
-                    eprintln!("auto hook install: {r:?}");
-                }
+            if hook_rx.is_some()
+                && let Some(r) = hooks_ops::on_startup(&db)
+            {
+                eprintln!("auto hook install: {r:?}");
             }
             // live event hub + stuck-agent watchdog, seeded with sessions that are still running
             let th = watchdog::Thresholds::from_settings(|k| db.get_setting(k));
@@ -77,6 +79,9 @@ pub fn run() {
                 hub.set_room_name(&p.id, &p.name);
             }
             hub.spawn_ticker();
+            app.manage(achievements::AchState(Mutex::new(
+                achievements::Engine::new(db::Db::open(&db_path)?),
+            )));
             let boards_state = Arc::new(boards::BoardsState::default());
             if let Ok(mut g) = hub.boards.lock() {
                 *g = Some(boards_state.clone());
@@ -143,6 +148,11 @@ pub fn run() {
             commands::boards_get,
             commands::gazette_print,
             commands::gazette_get,
+            commands::achievements_get,
+            commands::achievements_reset,
+            commands::cat_pet,
+            commands::sound_packs_list,
+            commands::sound_pack_add,
             commands::pref_get,
             commands::pref_set,
             windows::mini_toggle,
@@ -160,10 +170,10 @@ pub fn run() {
                     .app_data_dir()
                     .ok()
                     .map(|d| d.join("ajan-ofisi.db"));
-                if let Some(db) = path.and_then(|p| db::Db::open(&p).ok()) {
-                    if let Some(r) = hooks_ops::on_exit(&db) {
-                        eprintln!("auto hook removal: {r:?}");
-                    }
+                if let Some(db) = path.and_then(|p| db::Db::open(&p).ok())
+                    && let Some(r) = hooks_ops::on_exit(&db)
+                {
+                    eprintln!("auto hook removal: {r:?}");
                 }
             }
         });

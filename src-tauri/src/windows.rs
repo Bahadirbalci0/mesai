@@ -18,10 +18,10 @@ fn setting(app: &AppHandle, key: &str) -> Option<String> {
 }
 
 fn set_setting(app: &AppHandle, key: &str, value: &str) {
-    if let Some(st) = app.try_state::<AppState>() {
-        if let Ok(g) = st.ingestor.lock() {
-            let _ = g.db.set_setting(key, value);
-        }
+    if let Some(st) = app.try_state::<AppState>()
+        && let Ok(g) = st.ingestor.lock()
+    {
+        let _ = g.db.set_setting(key, value);
     }
 }
 

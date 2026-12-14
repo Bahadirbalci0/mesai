@@ -469,3 +469,104 @@ canvas {
   font-size: 11px;
   color: #8b9bb4;
 }
+
+/* ---------- Faz 9: achievements, toasts, sounds ---------- */
+.debug.ach {
+  width: min(640px, 55vw);
+  padding-top: 44px;
+}
+.ach-close {
+  position: absolute;
+  top: 44px;
+  right: 16px;
+}
+.ach-level {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ach-level .lv {
+  font-weight: bold;
+  font-size: 18px;
+  color: #feae34;
+}
+.xpbar {
+  flex: 1;
+  min-width: 120px;
+  height: 8px;
+  background: #262b44;
+  border: 1px solid #5a6988;
+}
+.xpbar > div {
+  height: 100%;
+  background: #feae34;
+}
+.badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 8px;
+}
+.badge {
+  border: 2px solid #5a6988;
+  background: #262b44;
+  padding: 6px;
+  text-align: center;
+  font-size: 12px;
+}
+.badge.got {
+  border-color: #feae34;
+}
+.badge.locked {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.badge-icon {
+  font-size: 22px;
+}
+.badge-name {
+  font-weight: bold;
+}
+.badge-desc,
+.badge-when {
+  color: #c0cbdc;
+}
+.ach-projects {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ach-projects td {
+  padding: 3px 6px;
+}
+.toasts {
+  position: absolute;
+  right: 16px;
+  bottom: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 50;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: #181425;
+  border: 2px solid #feae34;
+  box-shadow: 4px 4px 0 #000;
+  padding: 8px 12px;
+  color: #fff;
+  animation: toast-in 0.25s steps(4);
+}
+@keyframes toast-in {
+  from {
+    transform: translateX(120%);
+  }
+}
+.sound-events {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px 12px;
+  margin: 6px 0;
+}

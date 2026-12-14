@@ -252,8 +252,17 @@ fn refresh(
     }
     let now = crate::commands::now_ms();
     if let (Some(p), false) = (&prev, initial) {
+        let finished = |b: &Board| {
+            b.progress
+                .as_ref()
+                .is_some_and(|p| p.total > 0 && p.done == p.total)
+        };
+        if finished(&next) && !finished(p) {
+            crate::achievements::with(app, |a| a.milestone("project_done", id, now));
+        }
         for c in diff(p, &next, now) {
             let _ = db.add_milestone(now, id, c.kind, &c.text);
+            crate::achievements::with(app, |a| a.milestone(c.kind, id, now));
             eprintln!("celebrate {} {id} at {now}: {}", c.kind, c.text);
             let _ = app.emit("celebrate", &c);
         }

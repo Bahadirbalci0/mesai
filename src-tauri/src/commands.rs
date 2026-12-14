@@ -250,13 +250,68 @@ pub async fn gazette_print(state: tauri::State<'_, AppState>) -> Result<GazetteP
     Ok(gazette_page(&state, &day))
 }
 
-/// Stored issue of a day ("" = today).
+/// Stored issue of a day ("" = today). Opening the gazette counts for "Gazete Okuru".
 #[tauri::command]
-pub fn gazette_get(state: tauri::State<'_, AppState>, day: String) -> GazettePage {
+pub fn gazette_get(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    day: String,
+) -> GazettePage {
+    let now = now_ms();
+    let today = crate::db::local_day(now);
+    crate::achievements::with(&app, |a| a.gazette_opened(&today, now));
     let day = if day.is_empty() {
         crate::db::local_day(now_ms())
     } else {
         day
     };
     gazette_page(&state, &day)
+}
+
+/// XP, levels and badges (§5.7.10).
+#[tauri::command]
+pub fn achievements_get(
+    st: tauri::State<'_, crate::achievements::AchState>,
+) -> Option<crate::achievements::Snapshot> {
+    st.0.lock().ok().map(|e| e.snapshot())
+}
+
+#[tauri::command]
+pub fn achievements_reset(app: tauri::AppHandle) {
+    crate::achievements::with(&app, |a| {
+        a.reset();
+        crate::achievements::Outcome {
+            awards: vec![],
+            xp_changed: true,
+        }
+    });
+}
+
+/// The cat was petted (counts for "Kedi Dostu").
+#[tauri::command]
+pub fn cat_pet(app: tauri::AppHandle) {
+    crate::achievements::with(&app, |a| a.pet(now_ms()));
+}
+
+fn sounds_dir(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    use tauri::Manager;
+    app.path().app_data_dir().ok().map(|d| d.join("sounds"))
+}
+
+/// User sound packs (§5.7.11).
+#[tauri::command]
+pub fn sound_packs_list(app: tauri::AppHandle) -> Vec<crate::sounds::Pack> {
+    sounds_dir(&app)
+        .map(|d| crate::sounds::list(&d))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn sound_pack_add(
+    app: tauri::AppHandle,
+    name: String,
+    files: Vec<crate::sounds::InFile>,
+) -> Result<usize, String> {
+    let dir = sounds_dir(&app).ok_or("veri klasörü yok")?;
+    crate::sounds::add(&dir, &name, &files)
 }

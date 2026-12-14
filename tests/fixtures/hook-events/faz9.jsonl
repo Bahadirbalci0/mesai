@@ -1,0 +1,13 @@
+{"t": 0, "kind": "session_start", "sessionId": "s-onay", "projectId": "kedi", "projectName": "kedi", "cwd": "C:\\Users\\dev\\projects\\kedi", "source": "hook"}
+{"t": 0, "kind": "session_start", "sessionId": "s-a", "projectId": "sohbet", "projectName": "sohbet", "cwd": "C:\\Users\\dev\\projects\\sohbet", "source": "hook"}
+{"t": 0, "kind": "session_start", "sessionId": "s-b", "projectId": "sohbet", "projectName": "sohbet", "cwd": "C:\\Users\\dev\\projects\\sohbet", "source": "hook"}
+{"t": 1, "kind": "prompt", "sessionId": "s-a", "projectId": "sohbet", "projectName": "sohbet", "cwd": "C:\\Users\\dev\\projects\\sohbet", "source": "hook", "text": "GIZLI-ISTEM-METNI"}
+{"t": 1, "kind": "prompt", "sessionId": "s-b", "projectId": "sohbet", "projectName": "sohbet", "cwd": "C:\\Users\\dev\\projects\\sohbet", "source": "hook", "text": "GIZLI-ISTEM-METNI"}
+{"t": 2, "kind": "prompt", "sessionId": "s-onay", "projectId": "kedi", "projectName": "kedi", "cwd": "C:\\Users\\dev\\projects\\kedi", "source": "hook", "text": "GIZLI-ISTEM-METNI deploy et"}
+{"t": 3, "kind": "tool_start", "sessionId": "s-a", "projectId": "sohbet", "projectName": "sohbet", "cwd": "C:\\Users\\dev\\projects\\sohbet", "source": "hook", "tool": {"name": "Read", "category": "read", "summary": "GIZLI-DOSYA.txt"}, "toolUseId": "s-a-1"}
+{"t": 3, "kind": "tool_start", "sessionId": "s-b", "projectId": "sohbet", "projectName": "sohbet", "cwd": "C:\\Users\\dev\\projects\\sohbet", "source": "hook", "tool": {"name": "Read", "category": "read", "summary": "GIZLI-DOSYA.txt"}, "toolUseId": "s-b-1"}
+{"t": 4, "kind": "tool_ok", "sessionId": "s-a", "projectId": "sohbet", "projectName": "sohbet", "cwd": "C:\\Users\\dev\\projects\\sohbet", "source": "hook", "tool": {"name": "Read", "category": "read", "summary": "GIZLI-DOSYA.txt"}, "toolUseId": "s-a-1"}
+{"t": 4, "kind": "tool_ok", "sessionId": "s-b", "projectId": "sohbet", "projectName": "sohbet", "cwd": "C:\\Users\\dev\\projects\\sohbet", "source": "hook", "tool": {"name": "Read", "category": "read", "summary": "GIZLI-DOSYA.txt"}, "toolUseId": "s-b-1"}
+{"t": 6, "kind": "idle", "sessionId": "s-a", "projectId": "sohbet", "projectName": "sohbet", "cwd": "C:\\Users\\dev\\projects\\sohbet", "source": "hook", "text": "GIZLI-YANIT"}
+{"t": 6, "kind": "idle", "sessionId": "s-b", "projectId": "sohbet", "projectName": "sohbet", "cwd": "C:\\Users\\dev\\projects\\sohbet", "source": "hook", "text": "GIZLI-YANIT"}
+{"t": 8, "kind": "permission_wait", "sessionId": "s-onay", "projectId": "kedi", "projectName": "kedi", "cwd": "C:\\Users\\dev\\projects\\kedi", "source": "hook", "tool": {"name": "Bash", "category": "git", "summary": "git push GIZLI-KOMUT"}}

@@ -1,0 +1,18 @@
+{
+  "icons": ["coffee", "chat", "laugh", "thumb"],
+  "phrases": [
+    "Testler geçti mi?",
+    "Kahve?",
+    "Şu bug'ı gördün mü?",
+    "Bugün ne yaptın?",
+    "Commit attın mı?",
+    "Hafta sonu ne var?",
+    "Yine mi merge conflict?",
+    "Lint temiz mi?",
+    "Öğlen ne yiyoruz?",
+    "Kedi nerede?",
+    "Build ne kadar sürdü?",
+    "Gazeteyi okudun mu?"
+  ],
+  "replies": ["Evet!", "Henüz değil", "Bakarım", "Aynen", "Sonra konuşalım", "Kahve iyi olur"]
+}

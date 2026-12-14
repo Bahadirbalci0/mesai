@@ -1,5 +1,6 @@
 // Character simulation (§5.4): one character per main session, pure logic, no Pixi.
 // Time is explicit (ms) so replay/freeze frames are deterministic.
+import chatter from "./chatter.tr.json";
 import type { AgentEvent, ToolCategory } from "../types";
 import { findPath, key, nearestFree, type Tile } from "./path";
 import type { IconName } from "./pixelFont";
@@ -46,7 +47,10 @@ export function iconFor(category: ToolCategory): IconName {
   return m[category] ?? "other";
 }
 
-type Mode = "walking" | "working" | "desk" | "error" | "coffee" | "leaving";
+type Mode = "walking" | "working" | "desk" | "error" | "coffee" | "wander" | "chat" | "leaving";
+
+/** Modes of a character with nothing to do (§5.7.9): they may wander and chat. */
+const IDLE_MODES: ReadonlySet<Mode> = new Set<Mode>(["coffee", "wander", "chat"]);
 
 export type Character = {
   /** Map key: the session id for a main character, `${sessionId}#${agentId}` for a subagent. */
@@ -92,7 +96,26 @@ export type Character = {
   compactedAt: number | null;
   /** Push celebration (§5.7.5): both arms up until this time. */
   cheerUntil: number | null;
+  /** Idle life (§5.7.9): next stroll, current chat partner, chat end, last chat, hurry back. */
+  wanderAt: number | null;
+  chatWith: string | null;
+  chatUntil: number | null;
+  lastChat: number;
+  fast: boolean;
 };
+
+export const CHAT_RANGE = 3;
+export const CHAT_COOLDOWN_MS = 20_000;
+export const CHATTER = chatter as { icons: IconName[]; phrases: string[]; replies: string[] };
+
+/** Deterministic pseudo-random in [0, 1) from a string (same replay → same office life). */
+export function rand(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 
 /** Tile the context bin of desk `i` stands on (right of the desk), in room coordinates. */
 export function binTile(desk: number | null): Tile | null {
@@ -138,7 +161,7 @@ export const LINGER_MS = 1500;
 export const ERROR_MS = 1000;
 export const COFFEE_AFTER_MS = 60_000;
 const DOOR = STATIONS.find((s) => s.kind === "door")!;
-const DESKS = STATIONS.filter((s) => s.kind === "desk");
+export const DESKS = STATIONS.filter((s) => s.kind === "desk");
 const COFFEE = STATIONS.find((s) => s.kind === "coffee")!;
 const WHITEBOARD = STATIONS.find((s) => s.id === "whiteboard")!;
 const BLOCKED = blockedTiles();
@@ -315,6 +338,15 @@ export class CharacterSim {
   }
 
   private handle(c: Character, e: Ev) {
+    // a real event ends idle life: stop chatting and hurry back (§5.7.9)
+    if (
+      IDLE_MODES.has(c.mode) ||
+      (c.mode === "walking" && c.arrive && IDLE_MODES.has(c.arrive.mode))
+    ) {
+      this.endChat(c);
+      c.wanderAt = null;
+      c.fast = true;
+    }
     if (c.waiting && e.kind !== "permission_wait" && e.kind !== "notification") {
       // permission answered: the sticky "Onay: …" balloon turns into a normal one and shrinks
       c.waiting = false;
@@ -499,6 +531,8 @@ export class CharacterSim {
         c.until,
         c.idleSince !== null && c.mode === "desk" ? c.idleSince + COFFEE_AFTER_MS : null,
         c.cheerUntil !== null && c.cheerUntil > this.t ? c.cheerUntil : null,
+        c.wanderAt,
+        c.chatUntil,
       ];
       for (const d of cands) if (d !== null && (best === null || d < best)) best = d;
     }
@@ -509,6 +543,7 @@ export class CharacterSim {
   private fireTimers() {
     if (this.papers.some((p) => this.t >= p.until))
       this.papers = this.papers.filter((p) => this.t < p.until);
+    this.idleLife();
     for (const c of this.chars.values()) {
       if (c.until !== null && this.t >= c.until && !c.path.length) {
         c.until = null;
@@ -535,7 +570,7 @@ export class CharacterSim {
   }
 
   private walk(c: Character, dt: number) {
-    let budget = (SPEED * dt) / 1000;
+    let budget = (SPEED * (c.fast ? 2 : 1) * dt) / 1000;
     while (budget > 0 && c.path.length) {
       const n = c.path[0];
       const dx = n.x - c.x;
@@ -559,7 +594,10 @@ export class CharacterSim {
   private onArrive(c: Character) {
     const a = c.arrive!;
     c.arrive = null;
+    c.fast = false;
     c.mode = a.mode;
+    if (a.mode === "coffee" || a.mode === "wander")
+      c.wanderAt = this.t + 6000 + rand(`${c.id}@${this.t}`) * 6000;
     c.anim = a.anim;
     if (a.face) c.dir = dirOf(Math.sign(a.face.x - c.x), Math.sign(a.face.y - c.y)) ?? c.dir;
     if (a.mode === "leaving") {
@@ -611,6 +649,11 @@ export class CharacterSim {
       compacting: false,
       compactedAt: null,
       cheerUntil: null,
+      wanderAt: null,
+      chatWith: null,
+      chatUntil: null,
+      lastChat: -Infinity,
+      fast: false,
     };
     if (!sub) {
       const used = new Set(
@@ -714,10 +757,109 @@ export class CharacterSim {
     }
     const b = c.balloon;
     if (!b || c.mode === "leaving") return null;
+    if (c.mode === "chat") return { ...b, full: true, pulse: false };
     if (c.mode === "coffee")
       return { icon: "coffee", text: "", since: b.since, sticky: false, full: false, pulse: false };
+    if (c.mode === "wander") return null;
     const full = b.sticky || this.t - b.since < BALLOON_FULL_MS;
     return { ...b, full, pulse: b.sticky && c.waiting };
+  }
+
+  // ---------- idle life (§5.7.9) ----------
+
+  /** Strolls and chats of characters with nothing to do. Content is only icons + fixed phrases. */
+  private idleLife() {
+    const chars = [...this.chars.values()];
+    for (const c of chars) {
+      if (c.mode === "chat" && c.chatUntil !== null && this.t >= c.chatUntil) {
+        this.endChat(c);
+      }
+    }
+    // two idle neighbours start chatting
+    const free = (c: Character) =>
+      !c.agentId &&
+      !c.gone &&
+      !c.waiting &&
+      !c.alert &&
+      !c.path.length &&
+      (c.mode === "coffee" || c.mode === "wander") &&
+      this.t - c.lastChat >= CHAT_COOLDOWN_MS;
+    for (const a of chars) {
+      if (!free(a)) continue;
+      for (const b of chars) {
+        if (b === a || b.projectId !== a.projectId || !free(b)) continue;
+        if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > CHAT_RANGE) continue;
+        this.startChat(a, b);
+        break;
+      }
+    }
+    for (const c of chars) {
+      if (c.wanderAt === null || this.t < c.wanderAt || c.path.length) continue;
+      if (c.mode !== "coffee" && c.mode !== "wander") {
+        c.wanderAt = null;
+        continue;
+      }
+      c.wanderAt = null;
+      const r = rand(`${c.id}#${this.t}`);
+      if (r < 0.2) {
+        c.job = "kahve molası";
+        this.goTo(c, COFFEE.access, {
+          mode: "coffee",
+          anim: "drink",
+          place: PLACE.coffee,
+          face: faceTile(COFFEE),
+        });
+      } else {
+        const t = this.freeTileNear(
+          {
+            x: Math.floor(rand(`${c.id}x${this.t}`) * ROOM_W),
+            y: Math.floor(rand(`${c.id}y${this.t}`) * ROOM_H),
+          },
+          c,
+        );
+        c.job = "dolaşıyor";
+        if (t)
+          this.goTo(c, t, { mode: "wander", anim: "idle", place: "odada dolaşıyor", face: null });
+        else c.wanderAt = this.t + 5000;
+      }
+    }
+  }
+
+  private startChat(a: Character, b: Character) {
+    const len = 4000 + Math.round(rand(`${a.id}~${b.id}@${this.t}`) * 2000);
+    const pick = <T>(xs: T[], s: string) => xs[Math.floor(rand(s) * xs.length)];
+    for (const [c, o, first] of [
+      [a, b, true],
+      [b, a, false],
+    ] as const) {
+      c.mode = "chat";
+      c.chatWith = o.id;
+      c.chatUntil = this.t + len;
+      c.wanderAt = null;
+      c.dir = dirOf(Math.sign(Math.round(o.x - c.x)), Math.sign(Math.round(o.y - c.y))) ?? c.dir;
+      c.anim = first ? "wave" : "idle";
+      c.job = "sohbet ediyor";
+      const icon = pick(CHATTER.icons, `${c.id}i${this.t}`);
+      const text = first
+        ? pick(CHATTER.phrases, `${c.id}p${this.t}`)
+        : pick(CHATTER.replies, `${c.id}r${this.t}`);
+      c.balloon = { icon, text, since: this.t, sticky: false };
+    }
+    this.log(a, `sohbet: ${b.id}`);
+  }
+
+  private endChat(c: Character) {
+    const o = c.chatWith ? this.chars.get(c.chatWith) : undefined;
+    for (const x of [c, o]) {
+      if (!x || x.mode !== "chat") continue;
+      x.mode = "wander";
+      x.anim = "idle";
+      x.chatWith = null;
+      x.chatUntil = null;
+      x.lastChat = this.t;
+      x.balloon = null;
+      x.wanderAt = this.t + 2000 + rand(`${x.id}e${this.t}`) * 3000;
+    }
   }
 
   private startLinger(c: Character) {

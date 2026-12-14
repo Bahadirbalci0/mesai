@@ -36,6 +36,8 @@ pub struct Stats {
     pub tools: u32,
     pub tokens: i64,
     pub messages: u32,
+    /// Badges earned that day (§5.7.10).
+    pub badges: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -133,6 +135,7 @@ pub fn stats(db: &Db, day: &str, commits: u32, pushes: u32) -> Stats {
         .map(|(p, a, b)| (name(p), b - a))
         .max_by(|x, y| x.1.cmp(&y.1).then(y.0.cmp(&x.0)))
         .filter(|m| m.1 > 0);
+    st.badges = crate::achievements::earned_between(db, from, to);
     for (pid, kind, text) in db.milestones_on(day).unwrap_or_default() {
         if kind == "phase_done" {
             st.phases_done.push((name(&pid), text));
@@ -221,6 +224,13 @@ pub fn compose(day: &str, st: &Stats, created_at: i64) -> Issue {
                 ),
             );
         }
+    }
+    for b in &st.badges {
+        push(
+            &mut news,
+            "badge",
+            render(day, "badge", &[("rozet", b.clone())]),
+        );
     }
     if st.commits > 0 || st.pushes > 0 {
         push(

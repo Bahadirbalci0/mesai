@@ -11,7 +11,7 @@
 | 6 | tamamlandı ✅ | subagent karakterleri (küçük sprite, agent_type etiketi), olay yönlendirme, rapor kağıdı, iç içe hiyerarşi, hover'da patron–çalışan çizgileri, Ekip bölümü |
 | 7 | tamamlandı ✅ | kullanım raporu (gün/7/30, proje yığılmış çubuk, proje tablosu, ısı haritası, modeller), odadaki token panosu, bağlam çöp kutusu, opsiyonel maliyet tahmini |
 | 8 | tamamlandı ✅ | odadaki proje panosu (faz + git, duvar eğimine uygun), commit zili / push roketi / faz kutlaması, lobide Ofis Gazetesi + arşiv + Şimdi bas, 23:00 baskısı |
-| 9 | başlamadı | |
+| 9 | tamamlandı ✅ | ofis kedisi (davranış ağacı, sevme), boştaki karakterlerin dolaşması ve şablonlu sohbet, XP/seviye + 20 rozet + Başarımlar odası, 3 ses paketi + Sessiz, sessiz saatler, oda başına paket, kullanıcı paketi |
 | 10 | başlamadı | |
 | 11 | başlamadı | |
 
@@ -76,6 +76,15 @@
 - Gerçek uygulama: ana pencere tepside/gizliydi, kullanıcının pencerelerine dokunulmadı; panelin gerçek verideki değerleri data-qa ile doğrulandı.
 - Testler: 51 Vitest, 14 Playwright, 49 Rust.
 
+## Faz 9 kabul kontrolü
+- ✅ **Kedi hata serisinde saklanır:** hata serisi uyarısı alan karakterin masasının altına gidiyor, yalnızca gözleri görünüyor (birim testi + replay e2e `faz9-errors` + ekran görüntüsü).
+- ✅ **Kedi onay bekleyenin yanına gider:** 2 karo içinde oturup "miyav?" diyor, miyavlama sesi bir kez çalıyor; onay cevaplanınca balon kalkıyor (birim testi + replay e2e `faz9`).
+- ✅ **Sohbette gerçek içerik asla görünmez:** iki boştaki karakter dolaşıp 3 karo içinde buluşunca 4–6 sn sohbet ediyor; balon yalnızca `chatter.tr.json`'daki ikon ve sabit cümleler. Test: istem, araç özeti ve yanıtlara "GIZLI" işaretli metin konuldu; 5 dakikalık simülasyonda hiçbir sohbet balonunda görünmedi (Vitest + Playwright). Yeni olay sohbeti kesiyor, karakter iki kat hızla masasına dönüyor (test).
+- ✅ **Rozet koşulları fixture olaylarıyla testli:** 20 rozetin hepsi Rust testlerinde olay/kilometre taşı dizileriyle açılıyor; aynı rozet iki kez verilmiyor; sıfırlama ve kalıcılık testli. Seviye eğrisi `100 × seviye^1,5` testli.
+- ✅ **Sessiz saatlerde yalnızca onay sesi çalar:** `shouldPlay` testleri (gece yarısını aşan aralık, gün içi aralık, eşit uçlar = kapalı); varsayılan olarak da yalnızca onay sesi açık; aynı ses 300 ms içinde tekrar çalmıyor.
+- Gerçek uygulamada: bu oturumun olaylarıyla XP birikiyor (başarılı her araç +1), "İlk Adım" rozeti 00:37'de verildi.
+- Testler: 61 Vitest, 22 Playwright, 61 Rust.
+
 ## Faz 8 kabul kontrolü
 - ✅ **Doğru faz sayısı:** gerçek uygulamada ev3d panosu `FAZ 9/9` (9 satır, hepsi bitti), ajan-ofisi `FAZ 8/12`.
 - ✅ **2 sn içinde güncelleme:** gerçek uygulamada geçici bir projenin `docs/ILERLEME.md`'si değiştirildi; pano **385 ms** sonra güncellendi ve "Faz 1 bitti" kutlaması tetiklendi.
@@ -87,6 +96,8 @@
 - Testler: 51 Vitest, 17 Playwright, 56 Rust.
 
 ## Açık sorunlar
+- **Başarımlar geçmişi saymıyor:** XP ve rozetler Faz 9 kurulduktan sonraki olaylardan birikiyor; eski oturumlar, commit'ler ve fazlar geriye dönük sayılmıyor (tek istisna: uygulama açılmadan önce başlamış oturumlar ilk görüldüklerinde sayılıyor).
+- Kedinin sevilme sayısı, gazete açma günleri gibi sayaçlar `settings` tablosunda `ach_state` JSON'unda; "Başarımları sıfırla" hepsini siliyor.
 - **Alt ajanlar yalnızca hook'la sayılıyor:** hook göndermeyen oturumların alt ajanları (yalnızca `subagents/agent-*.jsonl`) transkriptten `subagent_start` üretmiyor; gazetedeki alt ajan haberi bu oturumlar için eksik kalır. Çözüm: alt ajan dosyasının ilk satırından olay üretmek.
 - Kabul testleri veritabanında `f8proj` adlı sahte bir oda bıraktı (önceki `lat`, `hooktest`, `kabul4` gibi).
 - "En çok kullanılan araçlar" olay tablosundan geliyor; geri doldurma olayları yalnızca son 24 saat için yazıyor, bu yüzden 7/30 günlük araç listesi uygulamanın açık olduğu zamanlarla sınırlı (token sayıları tam).

@@ -37,6 +37,7 @@ function dateTr(day: string): string {
 
 const KIND_LABEL: Record<string, string> = {
   phase_done: "İlerleme",
+  badge: "Başarımlar",
   git: "Depolar",
   marathon: "Maraton",
   busiest: "Odalar",

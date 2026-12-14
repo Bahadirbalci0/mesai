@@ -48,10 +48,10 @@ impl Deduper {
     }
 
     pub fn is_duplicate(&self, e: &AgentEvent) -> bool {
-        if let Some(t) = self.exact.get(&key(e)) {
-            if (e.ts - t).abs() <= SAME_EVENT_MS {
-                return true;
-            }
+        if let Some(t) = self.exact.get(&key(e))
+            && (e.ts - t).abs() <= SAME_EVENT_MS
+        {
+            return true;
         }
         // compaction markers are cheap to keep; everything else follows the live rule
         !matches!(e.kind, Kind::CompactEnd) && self.hooks_live_for(&e.session_id, e.ts)

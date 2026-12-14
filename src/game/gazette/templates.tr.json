@@ -32,6 +32,12 @@
     "Kapı {toplam} kez çaldı: {tur} çeşit alt ajan geldi",
     "Alt ajanlar yoğundu: {tur} tür, {toplam} görev"
   ],
+  "badge": [
+    "Yeni rozet: {rozet}!",
+    "Rozet duvarına bir yenisi asıldı: {rozet}",
+    "Ofis {rozet} rozetini kazandı",
+    "Tebrikler! {rozet} rozeti artık bizim"
+  ],
   "git": [
     "{commit} commit, {push} push",
     "Depolarda hareketli gün: {commit} commit, {push} push",

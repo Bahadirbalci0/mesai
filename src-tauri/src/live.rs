@@ -20,14 +20,13 @@ pub fn notifications_on(app: &AppHandle, key: &str) -> bool {
     let Some(st) = app.try_state::<crate::AppState>() else {
         return true;
     };
-    let on = st
-        .ingestor
+
+    st.ingestor
         .lock()
         .ok()
         .and_then(|g| g.db.get_setting(key))
         .map(|v| v != "0")
-        .unwrap_or(true);
-    on
+        .unwrap_or(true)
 }
 
 impl Hub {
@@ -69,6 +68,7 @@ impl Hub {
                 alerts.extend(wd.observe(e));
             }
         }
+        crate::achievements::with(&self.app, |a| a.observe_events(&evs));
         if let Some(b) = self.boards.lock().ok().and_then(|g| g.clone()) {
             for e in &evs {
                 let git = e

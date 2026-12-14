@@ -131,21 +131,21 @@ pub fn parse_line(line: &str, ctx: &FileCtx) -> ParsedLine {
             if s(&msg, "stop_reason") == Some("end_turn") {
                 out.events.push(mk(999, Kind::Idle));
             }
-            if let (Some(mid), Some(u)) = (s(&msg, "id"), msg.get("usage")) {
-                if u.is_object() {
-                    out.usage = Some(UsageRecord {
-                        message_id: mid.to_string(),
-                        session_id: session_id.clone(),
-                        agent_id: agent_id.clone(),
-                        ts,
-                        model: s(&msg, "model").unwrap_or("unknown").to_string(),
-                        cwd: cwd.clone(),
-                        input: i(u, "input_tokens"),
-                        output: i(u, "output_tokens"),
-                        cache_create: i(u, "cache_creation_input_tokens"),
-                        cache_read: i(u, "cache_read_input_tokens"),
-                    });
-                }
+            if let (Some(mid), Some(u)) = (s(&msg, "id"), msg.get("usage"))
+                && u.is_object()
+            {
+                out.usage = Some(UsageRecord {
+                    message_id: mid.to_string(),
+                    session_id: session_id.clone(),
+                    agent_id: agent_id.clone(),
+                    ts,
+                    model: s(&msg, "model").unwrap_or("unknown").to_string(),
+                    cwd: cwd.clone(),
+                    input: i(u, "input_tokens"),
+                    output: i(u, "output_tokens"),
+                    cache_create: i(u, "cache_creation_input_tokens"),
+                    cache_read: i(u, "cache_read_input_tokens"),
+                });
             }
         }
         "user" => {
@@ -187,10 +187,8 @@ pub fn parse_line(line: &str, ctx: &FileCtx) -> ParsedLine {
                 _ => {}
             }
         }
-        "system" => {
-            if s(&v, "subtype") == Some("compact_boundary") {
-                out.events.push(mk(0, Kind::CompactEnd));
-            }
+        "system" if s(&v, "subtype") == Some("compact_boundary") => {
+            out.events.push(mk(0, Kind::CompactEnd));
         }
         _ => {}
     }

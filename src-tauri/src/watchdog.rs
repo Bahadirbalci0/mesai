@@ -217,24 +217,24 @@ impl Watchdog {
                     break;
                 }
             }
-            if stuck.is_none() {
-                if let Some(p) = s.prompt_at {
-                    if now - p >= th.prompt_ms && s.last_event == p {
-                        stuck = Some(format!("İstek {} dk cevapsız", (now - p) / MIN));
-                    }
-                }
+            if stuck.is_none()
+                && let Some(p) = s.prompt_at
+                && now - p >= th.prompt_ms
+                && s.last_event == p
+            {
+                stuck = Some(format!("İstek {} dk cevapsız", (now - p) / MIN));
             }
-            if let Some(text) = stuck {
-                if Self::cooled(&th, s, "stuck", now) {
-                    s.alerted = true;
-                    alerts.push(Alert {
-                        session_id: id.clone(),
-                        project_id: s.project_id.clone(),
-                        kind: "stuck",
-                        text,
-                        ts: now,
-                    });
-                }
+            if let Some(text) = stuck
+                && Self::cooled(&th, s, "stuck", now)
+            {
+                s.alerted = true;
+                alerts.push(Alert {
+                    session_id: id.clone(),
+                    project_id: s.project_id.clone(),
+                    kind: "stuck",
+                    text,
+                    ts: now,
+                });
             }
         }
         let mut evs = vec![];

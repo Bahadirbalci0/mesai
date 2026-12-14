@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ToolCategory } from "../types";
-import { BALLOON_FULL_MS, CharacterSim, COFFEE_AFTER_MS } from "./sim";
+import { BALLOON_FULL_MS, CHAT_RANGE, CHATTER, CharacterSim, COFFEE_AFTER_MS } from "./sim";
 import { STATIONS } from "./room";
 
 const acc = (id: string) => STATIONS.find((s) => s.id === id)!.access;
@@ -276,5 +276,67 @@ describe("CharacterSim", () => {
     sim.advance(t0 + 45_000);
     expect(sim.subagentsOf("b")).toEqual([]);
     expect(sim.chars.has("b")).toBe(true);
+  });
+});
+
+describe("idle life (§5.7.9)", () => {
+  const SECRETS = [
+    "gizli-anahtar-123",
+    "rm -rf /tmp/proje",
+    "müşteri listesi.xlsx",
+    "def secret()",
+  ];
+
+  function office() {
+    const s = setup();
+    // two sessions in one room, with real content in prompts and tool summaries
+    for (const sid of ["a", "b"]) {
+      s.ev("session_start", {}, sid);
+      s.ev("prompt", { text: SECRETS[0] }, sid);
+      s.ev("tool_start", { tool: { name: "Bash", category: "shell", summary: SECRETS[1] } }, sid);
+      s.ev("tool_ok", { tool: { name: "Bash", category: "shell", summary: SECRETS[1] } }, sid);
+      s.ev("tool_start", { tool: { name: "Read", category: "read", summary: SECRETS[2] } }, sid);
+      s.ev("tool_ok", { tool: { name: "Read", category: "read", summary: SECRETS[2] } }, sid);
+      s.ev("idle", { text: SECRETS[3] }, sid);
+    }
+    return s;
+  }
+
+  it("idle characters stroll, meet and chat only with icons and fixed phrases", () => {
+    const { sim, wait } = office();
+    const allowed = new Set([...CHATTER.phrases, ...CHATTER.replies]);
+    let chats = 0;
+    for (let i = 0; i < 600; i++) {
+      wait(500);
+      for (const c of sim.list()) {
+        const b = sim.balloonOf(c);
+        for (const s of SECRETS) expect(b?.text ?? "").not.toContain(s);
+        if (c.mode === "chat") {
+          chats++;
+          expect(allowed.has(b!.text)).toBe(true);
+          expect(CHATTER.icons).toContain(b!.icon);
+          const o = sim.chars.get(c.chatWith!)!;
+          expect(o.mode).toBe("chat");
+          expect(Math.abs(o.x - c.x) + Math.abs(o.y - c.y)).toBeLessThanOrEqual(CHAT_RANGE);
+        }
+      }
+    }
+    expect(chats).toBeGreaterThan(0);
+    // they also moved around the room, not only to the coffee machine
+    expect(sim.traceLog.some((t) => t.text === "odada dolaşıyor")).toBe(true);
+  });
+
+  it("a new event ends the chat and the character hurries back to work", () => {
+    const { sim, ev, wait } = office();
+    let n = 0;
+    while (sim.chars.get("a")!.mode !== "chat" && n++ < 2000) wait(100);
+    expect(sim.chars.get("a")!.mode).toBe("chat");
+    ev("prompt", {}, "a");
+    const a = sim.chars.get("a")!;
+    expect(a.fast).toBe(true);
+    expect(sim.chars.get("b")!.mode).not.toBe("chat");
+    wait(6000);
+    expect(a.mode).toBe("desk");
+    expect(a.fast).toBe(false);
   });
 });

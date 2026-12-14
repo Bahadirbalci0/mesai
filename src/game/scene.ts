@@ -5,7 +5,8 @@ import { type Camera, fit, pan, zoomAt } from "./camera";
 import { drawCharacter, frameAt, lookFor } from "./characterArt";
 import { formatTokens } from "../format";
 import type { Board, Celebration } from "../boards";
-import { ambientTint, roomLightsOn } from "./daynight";
+import { ambientTint, nightFactor, roomLightsOn } from "./daynight";
+import { CatSim, TROPHY } from "./cat";
 import { footprintDepth, toScreen, toTile, WALL_TILES, TILE_H } from "./iso";
 import { C, hashColor } from "./palette";
 import { ellipsize, measure } from "./pixelFont";
@@ -22,6 +23,10 @@ import {
   drawTokenBoard,
   drawPaper,
   drawBuildingFloor,
+  drawCat,
+  drawHeart,
+  drawLevelPlaque,
+  drawTrophyCase,
   drawRoomAlarm,
   drawRoomShell,
   drawStation,
@@ -43,6 +48,8 @@ export type Selection =
   | { type: "paper"; agentType: string; text: string }
   | { type: "board"; projectId: string }
   | { type: "gazette" }
+  | { type: "trophies" }
+  | { type: "cat" }
   | null;
 
 /** How long each celebration plays (ms). */
@@ -92,6 +99,22 @@ export class OfficeScene {
   private effects: (Celebration & { id: number; g: Graphics | null; drawn: string })[] = [];
   private effectSeq = 0;
   private stand: Graphics | null = null;
+  /** Office cat (§5.7.8), trophy case and level plaques (§5.7.10). */
+  readonly cat = new CatSim();
+  private catG: Graphics | null = null;
+  private catBalloon: Graphics | null = null;
+  private catDrawn = "";
+  private heartAt = -Infinity;
+  private trophy: Graphics | null = null;
+  private levels: { global: number; earned: number; projects: Map<string, number> } = {
+    global: 1,
+    earned: 0,
+    projects: new Map(),
+  };
+  private plaques = new Map<string, { g: Graphics; level: number }>();
+  /** The cat was petted / meowed (App plays sounds and counts the pet). */
+  onCat: ((what: "pet" | "meow") => void) | null = null;
+  catName = "Tekir";
   /** Tooltip for things under the mouse that are not characters (bin). */
   onTooltip: ((text: string | null, x: number, y: number) => void) | null = null;
   /** 0 = every animation frame; otherwise a frame budget in ms (mini window: 66 ≈ 15 fps). */
@@ -110,6 +133,7 @@ export class OfficeScene {
     app.stage.addChild(this.world);
     app.ticker.stop(); // render on demand: zero CPU while idle
     this.bindInput();
+    this.cat.onMeow = () => this.onCat?.("meow");
     const host = app.canvas.parentElement!;
     const onResize = () => {
       this.viewW = host.clientWidth;
@@ -181,6 +205,21 @@ export class OfficeScene {
     this.stand.position.set(Math.round(sp.x), Math.round(sp.y));
     this.stand.zIndex = 5 * 100;
     this.objectLayer.addChild(this.stand);
+    this.trophy = new Graphics();
+    this.trophy.label = "trophy-case";
+    drawTrophyCase(this.trophy, this.levels.earned, this.levels.global);
+    const tp = toScreen(TROPHY.x + 0.5, TROPHY.y + 0.5);
+    this.trophy.position.set(Math.round(tp.x), Math.round(tp.y));
+    this.trophy.zIndex = (TROPHY.x + TROPHY.y + 1) * 100;
+    this.objectLayer.addChild(this.trophy);
+    this.catG = new Graphics();
+    this.catG.label = "cat";
+    this.objectLayer.addChild(this.catG);
+    this.catBalloon = new Graphics();
+    this.catBalloon.label = "cat-balloon";
+    this.overlayLayer.addChild(this.catBalloon);
+    this.catDrawn = "";
+    this.plaques.clear();
     for (const r of this.placed) {
       const tint = hashColor(r.id, ROOM_COLORS);
       const shell = drawRoomShell(r.ox, r.oy, C.sand, C.tan, C.steel);
@@ -226,15 +265,20 @@ export class OfficeScene {
     // read before drawing: if the lines were drawn mid-fade, this keeps one more frame coming
     const fading = this.linesFading();
     sim.advance(now);
+    this.cat.advance(now, this.catWorld());
     if (this.syncChars(now)) this.renderNow();
-    if ((!this.frozen && (sim.animating() || this.effectsActive(now))) || fading) {
+    const catBusy = this.cat.animating() || now - this.heartAt < 1500;
+    if ((!this.frozen && (sim.animating() || this.effectsActive(now) || catBusy)) || fading) {
       if (this.frameMs > 0)
         window.setTimeout(() => requestAnimationFrame(this.frame), this.frameMs);
       else requestAnimationFrame(this.frame);
     } else {
       this.loopOn = false;
       window.clearTimeout(this.wakeTimer);
-      const nd = this.frozen ? null : sim.nextDeadline();
+      const ds = [sim.nextDeadline(), this.cat.nextDeadline()].filter(
+        (d): d is number => d !== null,
+      );
+      const nd = this.frozen || !ds.length ? null : Math.min(...ds);
       if (nd !== null)
         this.wakeTimer = window.setTimeout(() => this.wake(), Math.max(0, nd - now) + 5);
     }
@@ -314,6 +358,103 @@ export class OfficeScene {
       }
     }
     if (this.syncAlarms(sim, rooms, now)) changed = true;
+    if (this.syncCat(now)) changed = true;
+    if (this.syncPlaques(rooms)) changed = true;
+    return changed;
+  }
+
+  // ---- cat, trophies, levels (Faz 9) ----
+
+  private catWorld() {
+    const size = buildingSize(Math.max(1, this.placed.length));
+    const hour = this.hourOverride ?? new Date().getHours() + new Date().getMinutes() / 60;
+    return {
+      rooms: this.placed,
+      chars: this.sim?.list() ?? [],
+      w: size.w,
+      h: size.h,
+      night: nightFactor(hour) >= 1,
+    };
+  }
+
+  private syncCat(now: number): boolean {
+    const g = this.catG;
+    const bg = this.catBalloon;
+    if (!g || !bg) return false;
+    const cat = this.cat;
+    const anim = cat.visibleAnim();
+    const frame = anim === "sleep" ? Math.floor(now / 900) % 2 : Math.floor(now / 160) % 2;
+    const heart = now - this.heartAt < 1500 ? Math.floor((now - this.heartAt) / 150) : -1;
+    const balloon = cat.balloon();
+    // hiding: the eyes peek out at the front edge of the desk
+    const p =
+      anim === "hide" ? toScreen(cat.x + 0.5, cat.y + 1.05) : toScreen(cat.x + 0.5, cat.y + 0.5);
+    const drawn = `${anim}|${frame}|${cat.dir}|${cat.mood}|${heart}|${balloon}|${p.x},${p.y}`;
+    if (drawn === this.catDrawn) return false;
+    this.catDrawn = drawn;
+    drawCat(g, anim, frame, cat.dir, cat.mood);
+    if (heart >= 0) drawHeart(g, now - this.heartAt);
+    g.position.set(Math.round(p.x), Math.round(p.y));
+    // on / under a desk the cat belongs to that desk's depth
+    g.zIndex = Math.floor((cat.x + cat.y + (anim === "hide" ? 1 : 0)) * 100) + 60;
+    bg.clear();
+    if (balloon) {
+      drawBalloon(bg, balloon === "mrrr" ? "heart" : "question", balloon, true, false);
+      bg.position.set(Math.round(p.x), Math.round(p.y) - 12);
+    }
+    return true;
+  }
+
+  /** Cat under the mouse? (generous hit box: it is small) */
+  private catAt(px: number, py: number): boolean {
+    if (!this.catG) return false;
+    const wx = (px - this.cam.x) / this.cam.zoom;
+    const wy = (py - this.cam.y) / this.cam.zoom;
+    return Math.abs(wx - this.catG.x) <= 8 && wy <= this.catG.y + 2 && wy >= this.catG.y - 14;
+  }
+
+  petCat() {
+    const now = this.clock();
+    this.cat.pet(now);
+    this.heartAt = now;
+    this.onCat?.("pet");
+    this.wake();
+  }
+
+  /** XP / badges changed: trophy case, lobby level, room door plaques. */
+  setLevels(global: number, earned: number, projects: Map<string, number>) {
+    this.levels = { global, earned, projects };
+    if (this.trophy) drawTrophyCase(this.trophy, earned, global);
+    this.wake();
+    this.requestRender();
+  }
+
+  private syncPlaques(rooms: Map<string, PlacedRoom>): boolean {
+    let changed = false;
+    for (const [id, v] of this.plaques)
+      if (!rooms.has(id)) {
+        v.g.destroy();
+        this.plaques.delete(id);
+        changed = true;
+      }
+    for (const [id, r] of rooms) {
+      const level = this.levels.projects.get(id) ?? 1;
+      let v = this.plaques.get(id);
+      if (v && v.level === level) continue;
+      if (!v) {
+        const g = new Graphics();
+        g.label = `level:${id}`;
+        // on the floor edge in front of the door (front-right corner)
+        const q = toScreen(r.ox + ROOM_W, r.oy + ROOM_H - 2);
+        g.position.set(Math.round(q.x) + 2, Math.round(q.y) - 4);
+        this.overlayLayer.addChild(g);
+        v = { g, level: 0 };
+        this.plaques.set(id, v);
+      }
+      drawLevelPlaque(v.g, level);
+      v.level = level;
+      changed = true;
+    }
     return changed;
   }
 
@@ -343,11 +484,14 @@ export class OfficeScene {
       v.drawn = drawn;
       changed = true;
     }
-    const head = c.agentId
-      ? labelOffset(this.labelLevel.get(c.id) ?? 0) + LABEL_H
-      : c.anim === "sit" || c.anim === "sit_type"
-        ? 20
-        : 23;
+    // the one answering in a chat speaks one line higher, so the two balloons never overlap
+    const reply = c.mode === "chat" && c.anim !== "wave" ? 14 : 0;
+    const head =
+      (c.agentId
+        ? labelOffset(this.labelLevel.get(c.id) ?? 0) + LABEL_H
+        : c.anim === "sit" || c.anim === "sit_type"
+          ? 20
+          : 23) + reply;
     if (v.g.x !== x || v.g.y !== y - head) {
       v.g.position.set(x, y - head);
       changed = true;
@@ -695,6 +839,7 @@ export class OfficeScene {
     const wx = (px - this.cam.x) / this.cam.zoom;
     const wy = (py - this.cam.y) / this.cam.zoom;
     if (this.hit(this.stand, wx, wy)) return { type: "gazette" };
+    if (this.hit(this.trophy, wx, wy)) return { type: "trophies" };
     for (const [id, v] of this.boardViews)
       if (v.g.width > 0 && this.hit(v.g, wx, wy)) return { type: "board", projectId: id };
     return null;
@@ -816,6 +961,10 @@ export class OfficeScene {
   hoverAt(px: number, py: number) {
     const id = this.charAt(px, py);
     this.setHover(id);
+    if (!id && this.catAt(px, py)) {
+      this.onTooltip?.(`${this.catName} · ${this.cat.mood} (sevmek için tıkla)`, px, py);
+      return;
+    }
     this.onTooltip?.(id ? null : (this.binAt(px, py) ?? this.boardTipAt(px, py)), px, py);
   }
 
@@ -880,6 +1029,10 @@ export class OfficeScene {
       if (!paper || d < paper.d) paper = { p, d };
     }
     if (paper) return { type: "paper", agentType: paper.p.agentType, text: paper.p.text };
+    if (this.catAt(px, py)) {
+      this.petCat();
+      return { type: "cat" };
+    }
     const wall = this.wallThingAt(px, py);
     if (wall) return wall;
     const id = this.charAt(px, py);

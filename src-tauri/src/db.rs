@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS milestones (
 );
 CREATE INDEX IF NOT EXISTS milestones_day ON milestones(day);
 CREATE TABLE IF NOT EXISTS gazette (day TEXT PRIMARY KEY, created_at INTEGER NOT NULL, json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS xp (project_id TEXT PRIMARY KEY, xp INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS badges (id TEXT PRIMARY KEY, earned_at INTEGER NOT NULL, project_id TEXT NOT NULL DEFAULT '');
 "#;
 
 #[derive(Debug, Serialize, Clone, PartialEq)]

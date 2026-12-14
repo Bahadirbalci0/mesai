@@ -2,7 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { clock } from "../format";
 import { getPref, setPref } from "../prefs";
-import { setSoundEnabled } from "../audio";
+import {
+  addSoundPack,
+  loadSoundPrefs,
+  packNames,
+  saveSoundPrefs,
+  SOUND_EVENTS,
+  SOUND_LABELS,
+  type SoundPrefs,
+  soundPrefs,
+} from "../audio";
+import { useOffice } from "../store/office";
 
 type HookStatus = {
   settingsPath: string;
@@ -146,6 +156,8 @@ export function HookSettings({ onClose }: { onClose: () => void }) {
       {msg && <p className="msg">{msg}</p>}
       <Notifications />
       <GazetteSettings />
+      <SoundSettings />
+      <CatSettings />
       <UsageSettings />
     </div>
   );
@@ -188,19 +200,17 @@ function Notifications() {
   );
 }
 
-/** Gazette print time + notification (§5.7.7), celebration sounds (§5.7.5). */
+/** Gazette print time + notification (§5.7.7). */
 function GazetteSettings() {
   const [time, setTime] = useState("23:00");
   const [notify, setNotify] = useState(true);
-  const [sound, setSound] = useState(true);
   useEffect(() => {
     void getPref("gazette_time", "23:00").then(setTime);
     void getPref("notify_gazette", "1").then((v) => setNotify(v !== "0"));
-    void getPref("ui_sound", "1").then((v) => setSound(v !== "0"));
   }, []);
   return (
     <>
-      <h3>Gazete ve kutlamalar</h3>
+      <h3>Gazete</h3>
       <label className="row">
         Gazete her gün şu saatte basılsın:
         <input
@@ -222,18 +232,6 @@ function GazetteSettings() {
           }}
         />
         Gazete basılınca Windows bildirimi göster
-      </label>
-      <label className="row">
-        <input
-          type="checkbox"
-          checked={sound}
-          onChange={(e) => {
-            setSound(e.target.checked);
-            setSoundEnabled(e.target.checked);
-            setPref("ui_sound", e.target.checked ? "1" : "0");
-          }}
-        />
-        Commit zili ve push roketi sesi
       </label>
     </>
   );
@@ -305,6 +303,155 @@ function UsageSettings() {
         </>
       )}
       {msg && <p className="msg">{msg}</p>}
+    </>
+  );
+}
+
+/** Sound packs, volume, per-event switches, quiet hours, room packs (§5.7.11). */
+function SoundSettings() {
+  const [p, setP] = useState<SoundPrefs>(soundPrefs());
+  const [packs, setPacks] = useState(packNames());
+  const [msg, setMsg] = useState<string | null>(null);
+  const rooms = useOffice((s) => s.rooms);
+  useEffect(() => {
+    void loadSoundPrefs().then((x) => {
+      setP(x);
+      setPacks(packNames());
+    });
+  }, []);
+  const put = (x: SoundPrefs) => {
+    setP(x);
+    saveSoundPrefs(x);
+  };
+  return (
+    <>
+      <h3>Sesler</h3>
+      <label className="row">
+        Ses paketi:
+        <select value={p.pack} onChange={(e) => put({ ...p, pack: e.target.value })}>
+          {Object.entries(packs).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+        Ses düzeyi:
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={p.volume}
+          onChange={(e) => put({ ...p, volume: Number(e.target.value) })}
+        />
+        {p.volume}
+      </label>
+      <div className="sound-events">
+        {SOUND_EVENTS.map((ev) => (
+          <label key={ev}>
+            <input
+              type="checkbox"
+              checked={p.enabled.includes(ev)}
+              onChange={(e) =>
+                put({
+                  ...p,
+                  enabled: e.target.checked
+                    ? [...p.enabled, ev]
+                    : p.enabled.filter((x) => x !== ev),
+                })
+              }
+            />
+            {SOUND_LABELS[ev]}
+          </label>
+        ))}
+      </div>
+      <label className="row">
+        Sessiz saatler (yalnızca onay sesi çalar):
+        <input
+          type="time"
+          value={p.quietFrom}
+          onChange={(e) => put({ ...p, quietFrom: e.target.value })}
+        />
+        –
+        <input
+          type="time"
+          value={p.quietTo}
+          onChange={(e) => put({ ...p, quietTo: e.target.value })}
+        />
+      </label>
+      <details>
+        <summary>Odaya göre ses paketi</summary>
+        {Object.values(rooms).map((r) => (
+          <label key={r.id} className="row">
+            {r.name}:
+            <select
+              value={p.roomPacks[r.id] ?? ""}
+              onChange={(e) => {
+                const roomPacks = { ...p.roomPacks };
+                if (e.target.value) roomPacks[r.id] = e.target.value;
+                else delete roomPacks[r.id];
+                put({ ...p, roomPacks });
+              }}
+            >
+              <option value="">(genel paket)</option>
+              {Object.entries(packs).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </details>
+      {inTauri && (
+        <label className="row">
+          Ses paketi ekle (dosya adları olay adı olmalı, ör. permission.wav, commit.ogg):
+          <input
+            type="file"
+            multiple
+            accept=".wav,.ogg,.mp3"
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])];
+              if (!files.length) return;
+              const name = window.prompt("Paket adı:", "Benim paketim");
+              if (!name) return;
+              void addSoundPack(name, files).then(
+                (n) => {
+                  setPacks(packNames());
+                  setMsg(n ? `${n} ses eklendi.` : "Tanınan dosya yok (ör. permission.wav).");
+                },
+                (err) => setMsg(`Eklenemedi: ${String(err)}`),
+              );
+            }}
+          />
+        </label>
+      )}
+      {msg && <p className="muted">{msg}</p>}
+    </>
+  );
+}
+
+/** The office cat's name (§5.7.8). */
+function CatSettings() {
+  const [name, setName] = useState("Tekir");
+  useEffect(() => {
+    void getPref("ui_cat_name", "Tekir").then(setName);
+  }, []);
+  return (
+    <>
+      <h3>Ofis kedisi</h3>
+      <label className="row">
+        Adı:
+        <input
+          value={name}
+          maxLength={20}
+          onChange={(e) => {
+            setName(e.target.value);
+            const v = e.target.value.trim() || "Tekir";
+            setPref("ui_cat_name", v);
+            window.dispatchEvent(new CustomEvent("ajan-cat-name", { detail: v }));
+          }}
+        />
+      </label>
     </>
   );
 }

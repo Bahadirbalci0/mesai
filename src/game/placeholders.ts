@@ -185,6 +185,10 @@ const ICON_COLOR: Record<IconName, number> = {
   bolt: C.amber,
   coffee: C.woodDark,
   compact: C.navy,
+  chat: C.blue,
+  laugh: C.rust,
+  thumb: C.forest,
+  heart: C.red,
 };
 
 export const BALLOON_MAX_TEXT = 96;
@@ -424,3 +428,112 @@ export function drawRoomAlarm(g: Graphics, ox: number, oy: number) {
 }
 
 export { HALF_W };
+
+// ---------- Faz 9: the cat, the trophy case, level plaques ----------
+
+/** Tabby cat, ~12×9 px, feet at (0, 0). `frame` alternates for walking / breathing. */
+export function drawCat(
+  g: Graphics,
+  anim: "walk" | "sit" | "sleep" | "hide" | "jump" | "rub",
+  frame: number,
+  dir: "left" | "right",
+  mood: "sakin" | "meşgul" | "tedirgin",
+) {
+  g.clear();
+  const s = dir === "right" ? 1 : -1;
+  const px = (x: number, y: number, w: number, h: number, c: number) =>
+    g.rect(s > 0 ? x : -x - w, y, w, h).fill(c);
+  const fur = C.orange;
+  const dark = C.rust;
+  const puffed = mood === "tedirgin";
+  if (anim === "sleep") {
+    // curled loaf, tail around, slow breathing
+    const b = frame % 2;
+    px(-6, -5 - b, 12, 5 + b, C.outline);
+    px(-5, -4 - b, 10, 4 + b, fur);
+    px(-3, -4 - b, 1, 3, dark);
+    px(0, -4 - b, 1, 3, dark);
+    px(3, -5 - b, 3, 3, fur); // head tucked
+    px(3, -6 - b, 1, 1, C.outline);
+    px(5, -6 - b, 1, 1, C.outline);
+    px(-6, -1, 8, 1, dark); // tail
+    return;
+  }
+  if (anim === "hide") {
+    // only two eyes and the ears in the dark under the desk
+    px(-3, -5, 7, 4, C.night);
+    px(-2, -4, 1, 1, C.yellow);
+    px(1, -4, 1, 1, C.yellow);
+    px(-3, -6, 1, 1, fur);
+    px(3, -6, 1, 1, fur);
+    return;
+  }
+  const lift = anim === "jump" ? -6 : 0;
+  const tall = anim === "sit" ? 2 : 0;
+  const p = puffed ? 1 : 0;
+  // body
+  px(-6 - p, -6 + lift - tall - p, 10 + 2 * p, 4 + tall + 2 * p, C.outline);
+  px(-5 - p, -5 + lift - tall - p, 8 + 2 * p, 2 + tall + 2 * p, fur);
+  px(-3, -5 + lift - tall - p, 1, 2, dark);
+  px(-1, -5 + lift - tall - p, 1, 2, dark);
+  // legs
+  const step = anim === "walk" ? frame % 2 : 0;
+  if (anim !== "sit") {
+    px(-5, -2 + lift, 1, 2 - step, C.outline);
+    px(2, -2 + lift, 1, 2 - (1 - step), C.outline);
+  } else px(-5, -1, 9, 1, C.outline);
+  // head
+  px(2, -9 + lift - tall, 5, 5, C.outline);
+  px(3, -8 + lift - tall, 3, 3, fur);
+  px(2, -10 + lift - tall, 1, 1, C.outline);
+  px(6, -10 + lift - tall, 1, 1, C.outline);
+  px(5, -7 + lift - tall, 1, 1, C.outline); // eye
+  // tail: up when happy, puffed when uneasy, swishing while rubbing
+  const swish = anim === "rub" ? frame % 2 : 0;
+  if (puffed) px(-8, -9 + lift, 2, 5, C.outline);
+  else px(-7 - swish, -8 + lift - tall, 1, 4, C.outline);
+}
+
+/** A tiny heart floating up `t` ms after a pet. */
+export function drawHeart(g: Graphics, t: number) {
+  const y = -14 - Math.floor(t / 150);
+  g.rect(-2, y, 2, 1).fill(C.red);
+  g.rect(1, y, 2, 1).fill(C.red);
+  g.rect(-3, y + 1, 7, 2).fill(C.red);
+  g.rect(-2, y + 3, 5, 1).fill(C.red);
+  g.rect(-1, y + 4, 3, 1).fill(C.red);
+  g.rect(0, y + 5, 1, 1).fill(C.red);
+}
+
+/** Trophy case in the lobby: the achievements room opens from here. */
+export function drawTrophyCase(g: Graphics, earned: number, level: number) {
+  g.clear();
+  g.rect(-10, -24, 20, 25).fill(C.outline);
+  g.rect(-9, -23, 18, 23).fill(C.woodDark);
+  g.rect(-8, -22, 16, 9).fill(C.navy);
+  g.rect(-8, -11, 16, 9).fill(C.navy);
+  // a cup per earned badge (up to 6 visible)
+  for (let i = 0; i < Math.min(6, earned); i++) {
+    const x = -7 + (i % 3) * 5;
+    const y = i < 3 ? -20 : -9;
+    g.rect(x, y, 3, 3).fill(C.yellow);
+    g.rect(x + 1, y + 3, 1, 2).fill(C.amber);
+    g.rect(x, y + 5, 3, 1).fill(C.amber);
+  }
+  // level plate on top
+  const txt = `SV.${level}`;
+  const w = measure(txt) + 4;
+  g.rect(-Math.ceil(w / 2), -26 - LINE_H, w, LINE_H + 3).fill(C.outline);
+  g.rect(-Math.ceil(w / 2) + 1, -25 - LINE_H, w - 2, LINE_H + 1).fill(C.yellow);
+  drawText(g, txt, -Math.ceil(w / 2) + 2, -24 - LINE_H, C.ink);
+}
+
+/** "SV. 7" plaque by a room's door. */
+export function drawLevelPlaque(g: Graphics, level: number) {
+  g.clear();
+  const txt = `SV.${level}`;
+  const w = measure(txt) + 4;
+  g.rect(0, 0, w, LINE_H + 3).fill(C.outline);
+  g.rect(1, 1, w - 2, LINE_H + 1).fill(C.amber);
+  drawText(g, txt, 2, 2, C.ink);
+}

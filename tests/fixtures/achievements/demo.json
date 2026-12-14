@@ -1,0 +1,198 @@
+{
+ "global": {
+  "xp": 1430,
+  "level": 4,
+  "into": 527,
+  "need": 800
+ },
+ "projects": {
+  "ajan-ofisi": {
+   "xp": 980,
+   "level": 4,
+   "into": 77,
+   "need": 800
+  },
+  "ev3d": {
+   "xp": 350,
+   "level": 2,
+   "into": 250,
+   "need": 283
+  },
+  "blog": {
+   "xp": 100,
+   "level": 2,
+   "into": 0,
+   "need": 283
+  }
+ },
+ "badges": [
+  {
+   "id": "first_session",
+   "name": "İlk Adım",
+   "desc": "İlk oturum",
+   "goal": 1,
+   "progress": 1,
+   "earnedAt": 1765800000000
+  },
+  {
+   "id": "phase_hunter",
+   "name": "Faz Avcısı",
+   "desc": "5 faz tamamlandı",
+   "goal": 5,
+   "progress": 5,
+   "earnedAt": 1765800000000
+  },
+  {
+   "id": "project_finisher",
+   "name": "Proje Bitiren",
+   "desc": "Bir projede tüm fazlar tamam",
+   "goal": 1,
+   "progress": 1,
+   "earnedAt": 1765800000000
+  },
+  {
+   "id": "clean_streak",
+   "name": "Hatasız Seri",
+   "desc": "20 test arka arkaya başarılı",
+   "goal": 20,
+   "progress": 12,
+   "earnedAt": null
+  },
+  {
+   "id": "recovery",
+   "name": "Toparlanma",
+   "desc": "Kırmızı testi 10 dk içinde yeşile çevirme",
+   "goal": 1,
+   "progress": 1,
+   "earnedAt": 1765800000000
+  },
+  {
+   "id": "push_master",
+   "name": "Push Ustası",
+   "desc": "50 push",
+   "goal": 50,
+   "progress": 23,
+   "earnedAt": null
+  },
+  {
+   "id": "team_lead",
+   "name": "Ekip Lideri",
+   "desc": "Bir oturumda 5 farklı subagent",
+   "goal": 5,
+   "progress": 4,
+   "earnedAt": null
+  },
+  {
+   "id": "cleaner",
+   "name": "Temizlikçi",
+   "desc": "10 compact",
+   "goal": 10,
+   "progress": 3,
+   "earnedAt": null
+  },
+  {
+   "id": "night_owl",
+   "name": "Gece Kuşu",
+   "desc": "02:00'den sonra commit",
+   "goal": 1,
+   "progress": 0,
+   "earnedAt": null
+  },
+  {
+   "id": "early_bird",
+   "name": "Erkenci",
+   "desc": "07:00'den önce oturum",
+   "goal": 1,
+   "progress": 0,
+   "earnedAt": null
+  },
+  {
+   "id": "multi_arm",
+   "name": "Çok Kollu",
+   "desc": "Aynı anda 3 projede aktif oturum",
+   "goal": 3,
+   "progress": 3,
+   "earnedAt": 1765800000000
+  },
+  {
+   "id": "cat_friend",
+   "name": "Kedi Dostu",
+   "desc": "Kediyi 50 kez sevmek",
+   "goal": 50,
+   "progress": 7,
+   "earnedAt": null
+  },
+  {
+   "id": "gazette_reader",
+   "name": "Gazete Okuru",
+   "desc": "7 gün üst üste gazete açmak",
+   "goal": 7,
+   "progress": 2,
+   "earnedAt": null
+  },
+  {
+   "id": "librarian",
+   "name": "Kütüphaneci",
+   "desc": "5 farklı skill kullanmak",
+   "goal": 5,
+   "progress": 5,
+   "earnedAt": 1765800000000
+  },
+  {
+   "id": "toolbox",
+   "name": "Alet Çantası",
+   "desc": "5 farklı MCP kullanmak",
+   "goal": 5,
+   "progress": 3,
+   "earnedAt": null
+  },
+  {
+   "id": "first_commit",
+   "name": "İlk Commit",
+   "desc": "İlk commit",
+   "goal": 1,
+   "progress": 1,
+   "earnedAt": 1765800000000
+  },
+  {
+   "id": "first_push",
+   "name": "Yörüngede",
+   "desc": "İlk push",
+   "goal": 1,
+   "progress": 1,
+   "earnedAt": 1765800000000
+  },
+  {
+   "id": "century",
+   "name": "Yüzlük",
+   "desc": "100 başarılı araç çağrısı",
+   "goal": 100,
+   "progress": 100,
+   "earnedAt": 1765800000000
+  },
+  {
+   "id": "marathon",
+   "name": "Maratoncu",
+   "desc": "4 saat süren bir oturum",
+   "goal": 4,
+   "progress": 2,
+   "earnedAt": null
+  },
+  {
+   "id": "level_10",
+   "name": "Kıdemli",
+   "desc": "Ofis seviyesi 10",
+   "goal": 10,
+   "progress": 4,
+   "earnedAt": null
+  }
+ ],
+ "rules": {
+  "toolOk": 1,
+  "testFixed": 15,
+  "commit": 10,
+  "push": 20,
+  "phaseDone": 100,
+  "subagentDone": 5
+ }
+}
