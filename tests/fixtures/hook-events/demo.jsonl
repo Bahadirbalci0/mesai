@@ -20,3 +20,14 @@
 {"t": 31.0, "kind": "compact_end", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}
 {"t": 35.0, "kind": "idle", "sessionId": "s-ev3d-2", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook"}
 {"t": 40.0, "kind": "idle", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}
+{"t": 22.0, "kind": "idle", "sessionId": "s-ev3d-1", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook"}
+{"t": 45.0, "kind": "session_end", "sessionId": "s-ev3d-2", "projectId": "ev3d", "projectName": "ev3d", "cwd": "C:\\Users\\dev\\projects\\ev3d", "source": "hook"}
+{"t": 50.0, "kind": "tool_start", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "tool": {"name": "Grep", "category": "search", "summary": "STATIONS"}, "toolUseId": "t7"}
+{"t": 50.4, "kind": "tool_ok", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "toolUseId": "t7"}
+{"t": 50.6, "kind": "tool_start", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "tool": {"name": "Read", "category": "read", "summary": "room.ts"}, "toolUseId": "t8"}
+{"t": 51.0, "kind": "tool_ok", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "toolUseId": "t8"}
+{"t": 51.2, "kind": "tool_start", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "tool": {"name": "Bash", "category": "test", "summary": "pnpm test"}, "toolUseId": "t9"}
+{"t": 58.0, "kind": "tool_ok", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "toolUseId": "t9"}
+{"t": 60.0, "kind": "tool_start", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "tool": {"name": "mcp__yepyeni-sunucu__hello", "category": "mcp", "summary": "yepyeni-sunucu"}, "toolUseId": "t10"}
+{"t": 64.0, "kind": "tool_ok", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook", "toolUseId": "t10"}
+{"t": 70.0, "kind": "session_end", "sessionId": "s-ajan-1", "projectId": "ajan-ofisi", "projectName": "ajan-ofisi", "cwd": "C:\\Users\\dev\\projects\\ajan-ofisi", "source": "hook"}

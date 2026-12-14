@@ -1,7 +1,8 @@
 // Building scene: layers, depth sorting, camera input, render-on-demand.
-import { Application, Container } from "pixi.js";
+import { Application, Container, Graphics } from "pixi.js";
 import { buildingSize, LOBBY_H, layoutBuilding, type PlacedRoom, type RoomInfo } from "./building";
 import { type Camera, fit, pan, zoomAt } from "./camera";
+import { drawCharacter, frameAt, lookFor } from "./characterArt";
 import { ambientTint, roomLightsOn } from "./daynight";
 import { footprintDepth, toScreen, toTile, WALL_TILES, TILE_H } from "./iso";
 import { C, hashColor } from "./palette";
@@ -13,6 +14,7 @@ import {
   roomPlate,
 } from "./placeholders";
 import { ROOM_H, ROOM_W, STATIONS } from "./room";
+import type { CharacterSim } from "./sim";
 
 export type SceneRoom = RoomInfo & { activeSessions: number };
 
@@ -30,6 +32,13 @@ export class OfficeScene {
   private hourOverride: number | null = null;
   private rooms: SceneRoom[] = [];
   private cleanup: (() => void)[] = [];
+  // characters
+  private sim: CharacterSim | null = null;
+  private clock: () => number = () => Date.now();
+  private frozen = false;
+  private views = new Map<string, { g: Graphics; drawn: string; placed: string }>();
+  private loopOn = false;
+  private wakeTimer = 0;
   /** Viewport size in CSS pixels (the host element). The canvas itself is only 1/zoom of it. */
   private viewW = 1;
   private viewH = 1;
@@ -55,6 +64,8 @@ export class OfficeScene {
   }
 
   destroy() {
+    window.clearTimeout(this.wakeTimer);
+    this.sim = null;
     this.cleanup.forEach((f) => f());
     this.world.destroy({ children: true });
   }
@@ -83,6 +94,7 @@ export class OfficeScene {
   private rebuild() {
     for (const l of [this.floorLayer, this.objectLayer, this.overlayLayer])
       l.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.views.clear();
     this.placed = layoutBuilding(this.rooms);
     const size = buildingSize(Math.max(1, this.placed.length));
     this.floorLayer.addChild(drawBuildingFloor(size.w, size.h, LOBBY_H));
@@ -100,8 +112,97 @@ export class OfficeScene {
       }
       this.overlayLayer.addChild(roomPlate(r.name, r.ox, r.oy, tint));
     }
+    this.syncChars(this.clock());
     if (!this.userTouchedCamera) this.focusBuilding();
     this.requestRender();
+  }
+
+  // ---- characters ----
+
+  /** Connect the character simulation. `frozen`: replay freeze frame, the clock never moves. */
+  attachSim(sim: CharacterSim, clock: () => number, frozen = false) {
+    this.sim = sim;
+    this.clock = clock;
+    this.frozen = frozen;
+    this.wake();
+  }
+
+  /** Something happened (event, timer): run frames until nothing moves, then sleep. */
+  wake() {
+    if (this.loopOn || !this.sim) return;
+    this.loopOn = true;
+    requestAnimationFrame(this.frame);
+  }
+
+  private frame = () => {
+    const sim = this.sim;
+    if (!sim) {
+      this.loopOn = false;
+      return;
+    }
+    const now = this.clock();
+    sim.advance(now);
+    if (this.syncChars(now)) this.renderNow();
+    if (!this.frozen && sim.animating()) requestAnimationFrame(this.frame);
+    else {
+      this.loopOn = false;
+      window.clearTimeout(this.wakeTimer);
+      const nd = this.frozen ? null : sim.nextDeadline();
+      if (nd !== null)
+        this.wakeTimer = window.setTimeout(() => this.wake(), Math.max(0, nd - now) + 5);
+    }
+  };
+
+  /** Update character sprites; true if anything visible changed. */
+  private syncChars(now: number): boolean {
+    const sim = this.sim;
+    if (!sim) return false;
+    const rooms = new Map(this.placed.map((r) => [r.id, r]));
+    let changed = false;
+    for (const [id, v] of this.views) {
+      const c = sim.chars.get(id);
+      if (!c || c.gone || !rooms.has(c.projectId)) {
+        v.g.destroy();
+        this.views.delete(id);
+        changed = true;
+      }
+    }
+    for (const c of sim.chars.values()) {
+      const r = rooms.get(c.projectId);
+      if (c.gone || !r) continue;
+      let v = this.views.get(c.sessionId);
+      if (!v) {
+        const g = new Graphics();
+        g.label = `char:${c.sessionId}`;
+        this.objectLayer.addChild(g);
+        v = { g, drawn: "", placed: "" };
+        this.views.set(c.sessionId, v);
+      }
+      const anim = sim.visibleAnim(c);
+      const fr = frameAt(anim, now);
+      const drawn = `${anim}|${fr}|${c.dir}`;
+      if (drawn !== v.drawn) {
+        drawCharacter(v.g, lookFor(c.sessionId), anim, fr, c.dir);
+        v.drawn = drawn;
+        changed = true;
+      }
+      const gx = r.ox + c.x;
+      const gy = r.oy + c.y;
+      const p = toScreen(gx + 0.5, gy + 0.5);
+      const placed = `${p.x},${p.y}`;
+      if (placed !== v.placed) {
+        v.g.position.set(p.x, p.y);
+        v.g.zIndex = Math.floor((gx + gy) * 100) + 50;
+        v.placed = placed;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /** Characters currently drawn (tests / QA). */
+  get characterViews(): { sessionId: string; x: number; y: number }[] {
+    return [...this.views].map(([sessionId, v]) => ({ sessionId, x: v.g.x, y: v.g.y }));
   }
 
   private applyDayNight() {

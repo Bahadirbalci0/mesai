@@ -1,20 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import type { Application } from "pixi.js";
 import { inTauri, invoke, onAgentEvents } from "./bridge";
 import { visibleRooms } from "./game/building";
 import { createPixiApp } from "./game/pixiSetup";
 import { loadReplay, play, readReplayOptions } from "./game/replay";
 import { OfficeScene } from "./game/scene";
+import { CharacterSim } from "./game/sim";
+import { useCharTrace } from "./store/chars";
 import { useOffice } from "./store/office";
 import type { DebugSnapshot } from "./types";
 import { DebugPanel } from "./ui/DebugPanel";
 import { HookSettings } from "./ui/HookSettings";
 
 const replayOpts = readReplayOptions(window.location.search);
+const replayStart = Date.now();
+const frozen = replayOpts?.freeze != null;
+const clock = frozen ? () => replayStart + replayOpts!.freeze! * 1000 : () => Date.now();
+const sim = new CharacterSim();
+sim.onTrace = (e) => useCharTrace.getState().push(e);
 
 declare global {
   interface Window {
-    __office?: { scene: OfficeScene; ready: boolean };
+    __office?: { scene: OfficeScene; ready: boolean; sim: CharacterSim };
   }
 }
 
@@ -26,30 +32,15 @@ export default function App() {
   );
   const rooms = useOffice((s) => s.rooms);
 
-  // Pixi + scene lifecycle
+  // Pixi + scene lifecycle: one Application for the window's lifetime. (Creating and destroying
+  // a second one, as StrictMode's double effect would, corrupts Pixi's shared batcher pool.)
   useEffect(() => {
-    let app: Application | null = null;
-    let cancelled = false;
     const host = hostRef.current;
     if (!host) return;
-    void createPixiApp(host).then((a) => {
-      if (cancelled) {
-        a.destroy(true);
-        return;
-      }
-      app = a;
-      const scene = new OfficeScene(a);
-      if (replayOpts) scene.setHourOverride(replayOpts.hour ?? 12);
+    void getScene(host).then((scene) => {
       sceneRef.current = scene;
       scene.setRooms(currentSceneRooms());
-      window.__office = { scene, ready: true };
     });
-    return () => {
-      cancelled = true;
-      sceneRef.current?.destroy();
-      sceneRef.current = null;
-      app?.destroy(true);
-    };
   }, []);
 
   // Data sources: replay fixture, or the Tauri backend
@@ -57,23 +48,47 @@ export default function App() {
     const { applyEvent, seedRooms } = useOffice.getState();
     if (replayOpts) {
       let stop = () => {};
+      let cancelled = false; // StrictMode runs this effect twice: play the fixture only once
       void loadReplay(replayOpts.name).then((evs) => {
-        stop = play(evs, replayOpts, (e, ts) => applyEvent(e, ts));
+        if (cancelled) return;
+        stop = play(
+          evs,
+          replayOpts,
+          (e, ts) => {
+            applyEvent(e, ts);
+            sim.apply(e, ts);
+            sceneRef.current?.wake();
+          },
+          replayStart,
+        );
+        if (frozen) sim.advance(clock());
       });
-      return () => stop();
+      return () => {
+        cancelled = true;
+        stop();
+      };
     }
     if (!inTauri) return;
     void invoke<DebugSnapshot>("get_debug_snapshot").then((snap) => {
       seedRooms(
         snap.projects.map((p) => ({ id: p.id, name: p.name, lastActivity: p.lastActivity })),
       );
-      for (const s of snap.activeSessions)
+      for (const s of snap.activeSessions) {
         applyEvent(
           { kind: "session_start", sessionId: s.id, projectId: s.projectId },
           s.lastEventAt,
         );
+        if (s.lastKind !== "session_end") sim.spawnSeated(s.id, s.projectId, Date.now());
+      }
+      sceneRef.current?.wake();
     });
-    const un = onAgentEvents((evs) => evs.forEach((e) => applyEvent(e, e.ts)));
+    const un = onAgentEvents((evs) => {
+      for (const e of evs) {
+        applyEvent(e, e.ts);
+        sim.apply(e, Date.now());
+      }
+      sceneRef.current?.wake();
+    });
     return () => void un.then((u) => u());
   }, []);
 
@@ -102,6 +117,20 @@ export default function App() {
       {panel === "hooks" && <HookSettings onClose={() => setPanel(null)} />}
     </>
   );
+}
+
+let scenePromise: Promise<OfficeScene> | null = null;
+
+function getScene(host: HTMLElement): Promise<OfficeScene> {
+  scenePromise ??= createPixiApp(host).then((app) => {
+    const scene = new OfficeScene(app);
+    if (replayOpts) scene.setHourOverride(replayOpts.hour ?? 12);
+    scene.setRooms(currentSceneRooms());
+    scene.attachSim(sim, clock, frozen);
+    window.__office = { scene, ready: true, sim };
+    return scene;
+  });
+  return scenePromise;
 }
 
 function currentSceneRooms() {

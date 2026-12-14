@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inTauri, invoke, listen, onAgentEvents } from "../bridge";
 import { clock, formatTokens, timeAgo } from "../format";
+import { useCharTrace } from "../store/chars";
 import type { DebugSnapshot } from "../types";
 
 const KIND_LABEL: Record<string, string> = {
@@ -28,6 +29,7 @@ export function DebugPanel() {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdate, setLastUpdate] = useState<number>(0);
   const timer = useRef<number | null>(null);
+  const trace = useCharTrace((s) => s.trace);
 
   const refresh = useCallback(() => {
     invoke<DebugSnapshot>("get_debug_snapshot")
@@ -71,6 +73,23 @@ export function DebugPanel() {
     <div className="debug" data-testid="debug-panel">
       <h2>Debug — {snap.backfillDone ? "hazır" : "geçmiş okunuyor…"}</h2>
       <p className="muted">Son güncelleme: {clock(lastUpdate)}</p>
+
+      <h3>Karakter hareketleri</h3>
+      <table data-testid="char-trace">
+        <tbody>
+          {trace
+            .slice(-12)
+            .reverse()
+            .map((e, i) => (
+              <tr key={`${e.ts}-${i}`}>
+                <td>{clock(e.ts)}</td>
+                <td>{snap.projects.find((p) => p.id === e.projectId)?.name ?? e.projectId}</td>
+                <td className="mono">{e.sessionId.slice(0, 8)}</td>
+                <td>{e.text}</td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
 
       <h3>Projeler ({snap.projects.length})</h3>
       <table>

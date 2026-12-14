@@ -6,7 +6,7 @@
 | 1 | tamamlandı ✅ | JSONL keşif/parser, SQLite, geri doldurma, artımlı izleyici, token tekilleştirme, debug ekranı |
 | 2 | tamamlandı ✅ | axum hook alıcı, token, normalizasyon, tekilleştirme, installer (önizleme/yedek/kur/kaldır), Bağlantı ekranı |
 | 3 | tamamlandı ✅ | iso.ts, derinlik, kamera (tam sayı zoom/pan), bina/oda yerleşimi, istasyonlar, geçici asset'ler, gün/gece, replay |
-| 4 | başlamadı | |
+| 4 | tamamlandı ✅ | A* yol bulma, durum makinesi, istasyon eşlemesi + son-kategori kuyruğu, oturum renkleri, 4 yönlü kapsül karakterler |
 | 5 | başlamadı | |
 | 6 | başlamadı | |
 | 7 | başlamadı | |
@@ -44,7 +44,16 @@
 - visual-qa önerilerinden uygulananlar: gece filtresi oda plakalarına uygulanmıyor, odalar arası boşluk 3 tile. Ertelenen: 8 px katı pixel font (Faz 5), baseline kaydı (kullanıcı onayı gerekir), palet kontrol aracına gece tint istisnası (Faz 10).
 - Gerçek uygulamada son 14 günde aktif 6 proje oda olarak görünüyor; klavye `1–9`/`0`, sürükle-kaydır, tekerlek zoom, odaya çift tıklama çalışıyor (e2e + elle).
 
+## Faz 4 kabul kontrolü
+- ✅ Gerçek oturumda (bu Claude Code oturumu, transcript yolu) Debug → "Karakter hareketleri": Read → **kitaplık**, Edit → **masa**, test komutu → **test tezgâhı**, MCP/bilinmeyen araç → **büyük ekran** (2026-12-14 20:12).
+- ✅ Oturum bitince çıkış: gerçek hook sunucusuna Claude Code biçiminde SessionStart → PreToolUse(Read) → PostToolUse → SessionEnd gönderildi; iz: masa → kitaplık → masa → **kapıdan çıktı**. (Komut satırı `claude -p` girişi süresi dolduğu için gerçek bir yeni oturum açılamadı; aynı HTTP yolu kullanıldı.)
+- ✅ Hiç görülmemiş MCP adı (`yepyeni-sunucu`) kod değişmeden büyük ekrana gidiyor (birim + e2e).
+- Birim testleri: A* (duvarlar/mobilya, tüm istasyonlara erişim), durum makinesi (linger 1,5 sn, hata 1 sn, onay → el kaldırma, 60 sn boşta → kahve, iki oturum aynı karoyu paylaşmaz, hızlı ardışık çağrılarda yalnız son istasyon). e2e: demo replay'de 6 karede konum/animasyon.
+- Not: Aynı olay grubunda Edit'ten hemen sonra test gelirse karakter masaya varmadan test tezgâhına döner (§5.2 "en son kategoriye gider" kuralı).
+- Düzeltilen iki hata: React StrictMode'un ikinci Pixi uygulaması Pixi'nin ortak batcher havuzunu bozuyordu (render hatası) → uygulama/sahne pencere başına tek örnek; replay iki kez oynuyordu → iptal bayrağı.
+
 ## Açık sorunlar
+- Faz 4 test olayları veritabanına `kabul-faz4-0001` adlı sahte bir oturum ekledi (ajan-ofisi odası). Zararsız; `lat`/`hooktest` ile birlikte temizlenebilir.
 - ~~**Uygulama kapalıyken gecikme (Faz 2)**~~ **Çözüldü (kullanıcı kararı: kapanışta kaldır).** Bu Windows'ta kapalı porta bağlantı ~2,0–2,3 sn sürüyor. Artık "⚙ Bağlantı" ekranındaki seçenek açıkken uygulama normal kapanışta hook'ları kaldırıyor, açılışta yeniden kuruyor (her yazımdan önce yedek; en yeni 5 yedek tutuluyor). Gerçek uygulamada doğrulandı: kapanıştan sonra `settings.json` kurulum öncesiyle bayt bayt aynı, açılışta 16/16 hook geri geldi. Kalan risk: uygulama çökerse veya zorla sonlandırılırsa hook'lar kalır; bir sonraki açılış/kapanışta düzelir ya da "Hook'ları kaldır" ile elle temizlenir.
 - Test sırasında uygulama veritabanına `lat` ve `hooktest` adlı sahte proje kayıtları düştü (zararsız; ileride temizlenebilir).
 - Context7 eklentisi (`plugin:context7`) kimlik doğrulama istiyor; proje kapsamlı `context7` HTTP sunucusu ve `ctx7` CLI çalışıyor.

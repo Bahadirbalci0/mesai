@@ -1,0 +1,501 @@
+// Character simulation (§5.4): one character per main session, pure logic, no Pixi.
+// Time is explicit (ms) so replay/freeze frames are deterministic.
+import type { AgentEvent, ToolCategory } from "../types";
+import { findPath, key, nearestFree, type Tile } from "./path";
+import { blockedTiles, ROOM_H, ROOM_W, STATIONS, stationFor, type Station } from "./room";
+
+export type Dir = "NE" | "NW" | "SE" | "SW";
+export type Anim =
+  | "idle"
+  | "walk"
+  | "sit"
+  | "sit_type"
+  | "read"
+  | "search"
+  | "press_button"
+  | "look"
+  | "write_board"
+  | "raise_hand"
+  | "error"
+  | "drink"
+  | "wave";
+
+type Mode = "walking" | "working" | "desk" | "error" | "coffee" | "leaving";
+
+export type Character = {
+  sessionId: string;
+  projectId: string;
+  /** Continuous tile position inside the room. */
+  x: number;
+  y: number;
+  dir: Dir;
+  anim: Anim;
+  mode: Mode;
+  path: Tile[];
+  /** What happens on arrival. */
+  arrive: { mode: Mode; anim: Anim; place: string; face: Tile | null } | null;
+  /** Station / place name the character is at or heading to (Turkish label). */
+  place: string;
+  desk: number | null;
+  waiting: boolean;
+  toolDone: boolean;
+  until: number | null;
+  idleSince: number | null;
+  gone: boolean;
+};
+
+export type TraceEntry = { ts: number; sessionId: string; projectId: string; text: string };
+
+type Ev = Pick<AgentEvent, "kind" | "sessionId" | "projectId"> &
+  Partial<Pick<AgentEvent, "agentId" | "tool">>;
+
+const SPEED = 4; // tiles per second
+const STEP_MS = 50;
+export const LINGER_MS = 1500;
+export const ERROR_MS = 1000;
+export const COFFEE_AFTER_MS = 60_000;
+const DOOR = STATIONS.find((s) => s.kind === "door")!;
+const DESKS = STATIONS.filter((s) => s.kind === "desk");
+const COFFEE = STATIONS.find((s) => s.kind === "coffee")!;
+const WHITEBOARD = STATIONS.find((s) => s.id === "whiteboard")!;
+const BLOCKED = blockedTiles();
+
+export const PLACE: Record<string, string> = {
+  desk: "masa",
+  bookshelf: "kitaplık",
+  cabinet: "dosya dolabı",
+  testbench: "test tezgâhı",
+  server: "sunucu rafı",
+  telescope: "teleskop",
+  workshop: "atölye",
+  bigscreen: "büyük ekran",
+  skillshelf: "el kitapları rafı",
+  whiteboard: "beyaz tahta",
+  coffee: "kahve makinesi",
+  door: "kapı",
+};
+
+export function animFor(category: ToolCategory): Anim {
+  switch (category) {
+    case "edit":
+      return "sit_type";
+    case "read":
+    case "skill":
+      return "read";
+    case "search":
+      return "search";
+    case "test":
+    case "shell":
+    case "install":
+    case "git":
+      return "press_button";
+    case "task":
+      return "write_board";
+    default:
+      return "look"; // web, mcp, agent, other
+  }
+}
+
+/** Animations that change over time (need a running frame loop). */
+export const ANIMATED: ReadonlySet<Anim> = new Set<Anim>([
+  "walk",
+  "sit_type",
+  "read",
+  "search",
+  "press_button",
+  "look",
+  "write_board",
+  "raise_hand",
+  "error",
+  "drink",
+  "wave",
+]);
+
+function dirOf(dx: number, dy: number): Dir | null {
+  if (dx > 0) return "SE";
+  if (dx < 0) return "NW";
+  if (dy > 0) return "SW";
+  if (dy < 0) return "NE";
+  return null;
+}
+
+/** Tile of the station nearest to its access tile (what the character faces). */
+function faceTile(s: Station): Tile {
+  let best = { x: s.x, y: s.y };
+  let bd = Infinity;
+  for (let dx = 0; dx < s.w; dx++)
+    for (let dy = 0; dy < s.h; dy++) {
+      const d = Math.abs(s.x + dx - s.access.x) + Math.abs(s.y + dy - s.access.y);
+      if (d < bd) {
+        bd = d;
+        best = { x: s.x + dx, y: s.y + dy };
+      }
+    }
+  return best;
+}
+
+export class CharacterSim {
+  readonly chars = new Map<string, Character>();
+  private t = 0;
+  private trace: TraceEntry[] = [];
+  onTrace: ((e: TraceEntry) => void) | null = null;
+  overrides?: Record<string, string>;
+
+  get now() {
+    return this.t;
+  }
+
+  get traceLog(): readonly TraceEntry[] {
+    return this.trace;
+  }
+
+  list(): Character[] {
+    return [...this.chars.values()];
+  }
+
+  // ---------- events ----------
+
+  apply(e: Ev, ts: number) {
+    this.sync(ts);
+    if (e.agentId) {
+      // subagent events belong to Faz 6; only make sure the main character exists
+      this.ensure(e);
+      return;
+    }
+    if (e.kind === "session_end") {
+      const c = this.chars.get(e.sessionId);
+      if (c && c.mode !== "leaving") this.leave(c);
+      return;
+    }
+    const c = this.ensure(e);
+    if (c.mode === "leaving") return;
+    if (e.kind !== "permission_wait" && e.kind !== "notification") c.waiting = false;
+    switch (e.kind) {
+      case "prompt":
+        c.idleSince = null;
+        this.goDesk(c, "sit_type");
+        break;
+      case "tool_start": {
+        c.idleSince = null;
+        c.toolDone = false;
+        const cat = e.tool?.category ?? "other";
+        if (cat === "edit") this.goDesk(c, "sit_type", "working");
+        else
+          this.goStation(c, stationFor(cat, e.tool?.summary ?? "", this.overrides), animFor(cat));
+        break;
+      }
+      case "tool_ok":
+        c.toolDone = true;
+        if (c.mode === "working" && !c.arrive) this.startLinger(c);
+        break;
+      case "tool_fail":
+      case "api_error":
+        this.fail(c);
+        break;
+      case "permission_wait":
+        c.waiting = true;
+        this.stopAtTile(c);
+        break;
+      case "idle":
+        c.idleSince = this.t;
+        this.goDesk(c, "sit");
+        break;
+      case "interrupt":
+        this.goDesk(c, "sit");
+        break;
+      case "compact_start":
+        c.toolDone = false;
+        this.goStation(c, WHITEBOARD, "write_board");
+        break;
+      case "compact_end":
+        this.goDesk(c, "sit_type");
+        break;
+      default:
+        break; // session_start, notification, task_*, subagent_* (Faz 6)
+    }
+  }
+
+  /** Put an already-running session at its desk without the walk-in (app start). */
+  spawnSeated(sessionId: string, projectId: string, ts: number) {
+    if (this.chars.has(sessionId)) return;
+    this.sync(ts);
+    const c = this.create(sessionId, projectId);
+    const home = this.homeTile(c);
+    c.x = home.x;
+    c.y = home.y;
+    c.dir = "NE";
+    c.mode = "desk";
+    c.anim = "sit";
+    c.place = PLACE.desk;
+    c.idleSince = this.t;
+  }
+
+  // ---------- time ----------
+
+  advance(to: number) {
+    // An empty office has no clock: the first event sets it. (Otherwise a frame drawn before a
+    // replay finished loading would push the clock past every fixture event.)
+    if (this.chars.size === 0) {
+      this.t = 0;
+      return;
+    }
+    while (this.t < to) {
+      if (this.anyWalking()) {
+        const dt = Math.min(STEP_MS, to - this.t);
+        this.t += dt;
+        for (const c of this.chars.values()) this.walk(c, dt);
+      } else {
+        const nd = this.nextDeadline();
+        if (nd === null || nd > to) {
+          this.t = to;
+          break;
+        }
+        this.t = Math.max(this.t, nd);
+      }
+      this.fireTimers();
+    }
+    for (const [id, c] of this.chars) if (c.gone) this.chars.delete(id);
+  }
+
+  private sync(ts: number) {
+    this.advance(Math.max(ts, this.t));
+    if (this.t === 0) this.t = ts;
+  }
+
+  anyWalking(): boolean {
+    for (const c of this.chars.values()) if (c.path.length) return true;
+    return false;
+  }
+
+  /** True when something on screen changes over time. */
+  animating(): boolean {
+    for (const c of this.chars.values())
+      if (c.path.length || ANIMATED.has(this.visibleAnim(c))) return true;
+    return false;
+  }
+
+  visibleAnim(c: Character): Anim {
+    if (c.path.length) return "walk";
+    if (c.waiting) return "raise_hand";
+    return c.anim;
+  }
+
+  nextDeadline(): number | null {
+    let best: number | null = null;
+    for (const c of this.chars.values()) {
+      const cands = [
+        c.until,
+        c.idleSince !== null && c.mode === "desk" ? c.idleSince + COFFEE_AFTER_MS : null,
+      ];
+      for (const d of cands) if (d !== null && (best === null || d < best)) best = d;
+    }
+    return best;
+  }
+
+  private fireTimers() {
+    for (const c of this.chars.values()) {
+      if (c.until !== null && this.t >= c.until && !c.path.length) {
+        c.until = null;
+        if (c.mode === "working" || c.mode === "error") this.goDesk(c, "sit");
+      }
+      if (
+        c.mode === "desk" &&
+        !c.path.length &&
+        !c.waiting &&
+        c.idleSince !== null &&
+        this.t >= c.idleSince + COFFEE_AFTER_MS
+      ) {
+        c.idleSince = null;
+        this.goTo(c, COFFEE.access, {
+          mode: "coffee",
+          anim: "drink",
+          place: PLACE.coffee,
+          face: faceTile(COFFEE),
+        });
+      }
+    }
+  }
+
+  private walk(c: Character, dt: number) {
+    let budget = (SPEED * dt) / 1000;
+    while (budget > 0 && c.path.length) {
+      const n = c.path[0];
+      const dx = n.x - c.x;
+      const dy = n.y - c.y;
+      const d = Math.abs(dx) + Math.abs(dy);
+      c.dir = dirOf(Math.sign(dx), Math.sign(dy)) ?? c.dir;
+      if (d <= budget) {
+        c.x = n.x;
+        c.y = n.y;
+        c.path.shift();
+        budget -= d;
+      } else {
+        c.x += Math.sign(dx) * Math.min(Math.abs(dx), budget);
+        c.y += Math.sign(dy) * Math.min(Math.abs(dy), budget);
+        budget = 0;
+      }
+    }
+    if (!c.path.length && c.arrive) this.onArrive(c);
+  }
+
+  private onArrive(c: Character) {
+    const a = c.arrive!;
+    c.arrive = null;
+    c.mode = a.mode;
+    c.anim = a.anim;
+    if (a.face) c.dir = dirOf(Math.sign(a.face.x - c.x), Math.sign(a.face.y - c.y)) ?? c.dir;
+    if (a.mode === "leaving") {
+      c.gone = true;
+      this.log(c, "kapıdan çıktı");
+      return;
+    }
+    this.log(c, a.place);
+    if (a.mode === "working" && c.toolDone) this.startLinger(c);
+    if (a.mode === "error") c.until = this.t + ERROR_MS;
+  }
+
+  // ---------- helpers ----------
+
+  private create(sessionId: string, projectId: string): Character {
+    const c: Character = {
+      sessionId,
+      projectId,
+      x: DOOR.x,
+      y: DOOR.y,
+      dir: "NW",
+      anim: "idle",
+      mode: "desk",
+      path: [],
+      arrive: null,
+      place: PLACE.door,
+      desk: null,
+      waiting: false,
+      toolDone: false,
+      until: null,
+      idleSince: null,
+      gone: false,
+    };
+    const used = new Set(
+      this.list()
+        .filter((o) => o.projectId === projectId && o.mode !== "leaving")
+        .map((o) => o.desk),
+    );
+    const free = DESKS.findIndex((_, i) => !used.has(i));
+    c.desk = free >= 0 ? free : null;
+    this.chars.set(sessionId, c);
+    return c;
+  }
+
+  private ensure(e: Ev): Character {
+    const have = this.chars.get(e.sessionId);
+    if (have) return have;
+    const c = this.create(e.sessionId, e.projectId);
+    this.log(c, "kapıdan girdi");
+    this.goDesk(c, "sit");
+    return c;
+  }
+
+  private homeTile(c: Character): Tile {
+    if (c.desk !== null) return DESKS[c.desk].access;
+    // more than four sessions: stand somewhere near the middle
+    return this.freeTileNear({ x: 5, y: 4 }, c) ?? { x: 5, y: 4 };
+  }
+
+  private goDesk(c: Character, anim: Anim, mode: Mode = "desk") {
+    const face = c.desk !== null ? faceTile(DESKS[c.desk]) : null;
+    this.goTo(c, this.homeTile(c), { mode, anim, place: PLACE.desk, face }, true);
+  }
+
+  private goStation(c: Character, s: Station, anim: Anim) {
+    this.goTo(c, s.access, {
+      mode: "working",
+      anim,
+      place: PLACE[s.kind] ?? s.id,
+      face: faceTile(s),
+    });
+  }
+
+  private startLinger(c: Character) {
+    c.until = this.t + LINGER_MS;
+  }
+
+  private fail(c: Character) {
+    c.until = null;
+    this.log(c, "hata");
+    if (c.path.length) {
+      c.path = [c.path[0]];
+      c.arrive = { mode: "error", anim: "error", place: c.place, face: null };
+    } else {
+      c.mode = "error";
+      c.anim = "error";
+      c.until = this.t + ERROR_MS;
+    }
+  }
+
+  private leave(c: Character) {
+    c.waiting = false;
+    c.until = null;
+    c.idleSince = null;
+    this.goTo(
+      c,
+      DOOR.access,
+      { mode: "leaving", anim: "walk", place: PLACE.door, face: null },
+      true,
+    );
+    c.mode = "leaving";
+  }
+
+  /** Occupied tiles in the room, by other characters (where they are and where they go). */
+  private taken(c: Character): Set<string> {
+    const out = new Set<string>();
+    for (const o of this.chars.values()) {
+      if (o === c || o.projectId !== c.projectId || o.gone) continue;
+      const dest = o.path.length
+        ? o.path[o.path.length - 1]
+        : { x: Math.round(o.x), y: Math.round(o.y) };
+      out.add(key(dest));
+    }
+    return out;
+  }
+
+  private freeTileNear(t: Tile, c: Character): Tile | null {
+    return nearestFree(t, BLOCKED, this.taken(c), ROOM_W, ROOM_H);
+  }
+
+  private goTo(c: Character, target: Tile, arrive: NonNullable<Character["arrive"]>, own = false) {
+    // own tiles (desk, door) are never "taken" by others' claims in a way that matters
+    const dest = own ? target : (this.freeTileNear(target, c) ?? target);
+    c.until = null;
+    const from = c.path.length ? c.path[0] : { x: Math.round(c.x), y: Math.round(c.y) };
+    const prefix = c.path.length ? [c.path[0]] : [];
+    const rest = findPath(from, dest, BLOCKED, ROOM_W, ROOM_H);
+    c.path = [...prefix, ...rest];
+    c.place = arrive.place;
+    if (!c.path.length) {
+      c.arrive = arrive;
+      this.onArrive(c);
+    } else {
+      c.arrive = arrive;
+      c.mode = arrive.mode === "leaving" ? "leaving" : "walking";
+    }
+  }
+
+  private stopAtTile(c: Character) {
+    if (!c.path.length) return;
+    const next = c.path[0];
+    c.path = [next];
+    c.arrive = {
+      mode: c.arrive?.mode ?? "desk",
+      anim: c.arrive?.anim ?? "idle",
+      place: c.place,
+      face: null,
+    };
+  }
+
+  private log(c: Character, text: string) {
+    const e = { ts: this.t, sessionId: c.sessionId, projectId: c.projectId, text };
+    this.trace.push(e);
+    if (this.trace.length > 200) this.trace.shift();
+    this.onTrace?.(e);
+  }
+}
