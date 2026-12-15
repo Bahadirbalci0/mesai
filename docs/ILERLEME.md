@@ -76,6 +76,15 @@
 - Gerçek uygulama: ana pencere tepside/gizliydi, kullanıcının pencerelerine dokunulmadı; panelin gerçek verideki değerleri data-qa ile doğrulandı.
 - Testler: 51 Vitest, 14 Playwright, 49 Rust.
 
+## Faz 11 sonrası iyileştirmeler (kullanıcı isteği)
+- **Daha geniş ofis:** odalar 10×8'den 14×10 kareye, koridorlar 3'ten 6 kareye çıktı; istasyonlar aralıklı. Arka duvarlar artık arkadaki odanın üstüne taşmıyor, oda adları kendi odalarının üstünde (30 karakterde 60 fps korunuyor).
+- **Alt ajanlar transkriptten de sayılıyor:** `subagents/agent-*.jsonl` dosyasının ilk satırı `subagent_start` üretiyor (türü `.meta.json`'dan). Gazete aynı alt ajanı hook ve transkriptten iki kez saymıyor.
+- **XP ve rozetler geçmişten:** ilk açılışta bir kez (`ach_history`), tüm transkriptler, projelerin tüm commit ve push geçmişi ve ILERLEME dosyalarındaki biten fazlar zaman sırasıyla yeniden oynatılıyor. Kedi sevme sayısı ve gazete okuma günleri korunuyor. Gerçek veride kuru deneme: 12.637 olay, seviye 10, 20 rozetin 16'sı.
+- **Veritabanı onarımı:** açılışta `quick_check`; bozuksa okunabilen her satır yeni dosyaya taşınıyor, bozuk dosya `ajan-ofisi.db.bozuk-<zaman>` olarak saklanıyor, transkriptler baştan okunuyor. Token, onarılan veritabanında yoksa Windows ortam değişkenindeki mevcut değerden alınıyor (hook'lar kopmuyor). Bağlantılara 5 sn `busy_timeout`.
+- **Sanat:** arkadan bakan karakterlerde saç/ense/kulak/tepe ayrı okunuyor; yan yana karakterlerin balonları çakışmıyor (öndeki yerinde kalır, arkadaki yukarı kayar); lobi tabelası asansörün üstünde koyu levhada.
+- Sahte test odaları (`hooktest`, `kabul4`) veritabanından silindi.
+- visual-qa sonrası: mini pencere 420×300 (bir oda 1×'de tam sığıyor), balonlar saçın üstünde, sayaç panosu duvarın içinde, tabela "AJAN OFİSİ · LOBİ" / "ARŞİV KATI", arkadan bakan karakterde kulaklar görünür ve kitap gizli, saat raftan uzak.
+
 ## Faz 11 kabul kontrolü
 - ✅ **§12 bütçesi ölçülerek raporlandı** (release derlemesi, bu bilgisayar: 20 iş parçacıklı CPU, RTX 4060; ölçüm betikleri `tools/perf_idle.ps1`, `tools/perf_latency.py`, `tests/perf/`):
 
@@ -128,19 +137,12 @@
 - Testler: 51 Vitest, 17 Playwright, 56 Rust.
 
 ## Açık sorunlar
+- **8 odalı bina 1× zoom'da 1600×900'e sığmıyor** (odalar büyüdü; kaydırarak geziliyor). Kaydırılan balonun kuyruğu sahibini değil alttaki balonu gösteriyor; balon yerleşimi alt ajan etiketlerini hesaba katmıyor. Oda sayısı azalınca (arşiv katına geçiş) kedi zeminin dışında kalabilir (visual-qa, düşük güven).
+- **Veritabanı bozulması (15.12.2026), nedeni bulunamadı:** `events`, `gazette` ve `milestones` tablolarının sayfaları birbirine karışmıştı. Kodda dosyayı silen/kopyalayan bir yer yok; WAL kullanılıyor ve birden çok bağlantı aynı dosyaya yazıyor. Onarıldı (bozuk dosya `%APPDATA%\com.fatihmbnn.ajanofisi\ajan-ofisi.db.bozuk-20261215-163849`); geçmiş gazeteler ve uygulama tercihlerinin bir kısmı kurtarılamadı. Artık her açılışta kontrol ve gerekirse otomatik onarım var. Tekrar ederse: hangi süreçlerin açık olduğu ve çökme olup olmadığı not edilmeli.
 - **Temiz Windows'ta kurulum denenmedi:** Windows Sandbox / sanal makine yok. Kurulum dosyası: `pnpm tauri build` → `src-tauri/target/release/bundle/nsis/`. Temiz bir Windows 10/11'de kurup açılışı, hook kurulumunu ve tepsiyi denemek gerekiyor.
 - **Mini pencere açıkken RAM 158 MB** (hedef 150 MB): mini pencere ikinci bir WebView2 süreci açıyor. İyileştirme fikri: mini pencereyi ana pencerenin WebView'ında ikinci bir görünüm olarak çizmek.
-- Faz 11 gecikme ölçümü veritabanına `olcum-faz11-0001` adlı kısa bir test oturumu ekledi (ajan-ofisi odası, kapatıldı).
-- Arşiv katı boşken tabela kupa dolabının önüne düşüyor (bina tek oda genişliğine küçülüyor).
-- **Sanat iyileştirmeleri (visual-qa önerileri, ertelendi):** karakterler arkadan bakınca kafa tek renk blok gibi okunuyor (saça vurgu/yaka çizgisi); karakterlerin yalnız ön/arka kareleri var (yan yönler aynalama); `chat`/`stomp` için ayrı animasyon yok (wave/press_button kullanılıyor); alt ajan etiketi küçük sprite'ın başına yakın; aynı karakterde iki balon üst üste binebiliyor.
-- **Başarımlar geçmişi saymıyor:** XP ve rozetler Faz 9 kurulduktan sonraki olaylardan birikiyor; eski oturumlar, commit'ler ve fazlar geriye dönük sayılmıyor (tek istisna: uygulama açılmadan önce başlamış oturumlar ilk görüldüklerinde sayılıyor).
+- **Sanat (kalan):** karakterlerin yalnız ön/arka kareleri var (yan yönler aynalama); `chat`/`stomp` için ayrı animasyon yok (wave/press_button kullanılıyor); alt ajan etiketi küçük sprite'ın başına yakın.
 - Kedinin sevilme sayısı, gazete açma günleri gibi sayaçlar `settings` tablosunda `ach_state` JSON'unda; "Başarımları sıfırla" hepsini siliyor.
-- **Alt ajanlar yalnızca hook'la sayılıyor:** hook göndermeyen oturumların alt ajanları (yalnızca `subagents/agent-*.jsonl`) transkriptten `subagent_start` üretmiyor; gazetedeki alt ajan haberi bu oturumlar için eksik kalır. Çözüm: alt ajan dosyasının ilk satırından olay üretmek.
-- Kabul testleri veritabanında `f8proj` adlı sahte bir oda bıraktı (önceki `lat`, `hooktest`, `kabul4` gibi).
 - "En çok kullanılan araçlar" olay tablosundan geliyor; geri doldurma olayları yalnızca son 24 saat için yazıyor, bu yüzden 7/30 günlük araç listesi uygulamanın açık olduğu zamanlarla sınırlı (token sayıları tam).
-- Faz 6 test olayları veritabanına `kabul-faz6-0001` adlı sahte bir oturum ekledi (ev3d odası, kapatıldı).
-- Faz 5 test olayları veritabanına `kabul-faz5-0001` adlı sahte bir oturum ekledi (kapatıldı, ajan-ofisi odası). Diğer test kayıtlarıyla birlikte temizlenebilir.
-- Faz 4 test olayları veritabanına `kabul-faz4-0001` adlı sahte bir oturum ekledi (ajan-ofisi odası). Zararsız; `lat`/`hooktest` ile birlikte temizlenebilir.
 - ~~**Uygulama kapalıyken gecikme (Faz 2)**~~ **Çözüldü (kullanıcı kararı: kapanışta kaldır).** Bu Windows'ta kapalı porta bağlantı ~2,0–2,3 sn sürüyor. Artık "⚙ Bağlantı" ekranındaki seçenek açıkken uygulama normal kapanışta hook'ları kaldırıyor, açılışta yeniden kuruyor (her yazımdan önce yedek; en yeni 5 yedek tutuluyor). Gerçek uygulamada doğrulandı: kapanıştan sonra `settings.json` kurulum öncesiyle bayt bayt aynı, açılışta 16/16 hook geri geldi. Kalan risk: uygulama çökerse veya zorla sonlandırılırsa hook'lar kalır; bir sonraki açılış/kapanışta düzelir ya da "Hook'ları kaldır" ile elle temizlenir.
-- Test sırasında uygulama veritabanına `lat` ve `hooktest` adlı sahte proje kayıtları düştü (zararsız; ileride temizlenebilir).
 - Context7 eklentisi (`plugin:context7`) kimlik doğrulama istiyor; proje kapsamlı `context7` HTTP sunucusu ve `ctx7` CLI çalışıyor.

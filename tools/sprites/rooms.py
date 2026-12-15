@@ -2,7 +2,7 @@
 from lib import Canvas, c
 
 T = 16
-ROOM_W, ROOM_H, WALL = 10, 8, 48
+ROOM_W, ROOM_H, WALL = 14, 10, 48  # keep in step with src/game/room.ts
 
 
 def room_shell():
@@ -19,9 +19,9 @@ def room_shell():
             k.line([k.P(X, Y + 8), k.P(X + T, Y + 8)], c("tan" if base == "sand" else "wood"))
             if (x + y) % 3 == 0:
                 k.line([k.P(X + 6, Y), k.P(X + 6, Y + 8)], c("wood"))
-    # rug under the four desks
-    k.poly([k.P(2 * T + 8, 2 * T + 8), k.P(7 * T + 8, 2 * T + 8), k.P(7 * T + 8, 7 * T), k.P(2 * T + 8, 7 * T)], c("navy"))
-    k.line([k.P(3 * T, 3 * T), k.P(7 * T, 3 * T), k.P(7 * T, 6 * T + 8), k.P(3 * T, 6 * T + 8), k.P(3 * T, 3 * T)], c("slate"))
+    # rug under the four desks (desks at x 4/8, y 4/7)
+    k.poly([k.P(3 * T, 3 * T + 8), k.P(10 * T, 3 * T + 8), k.P(10 * T, 9 * T + 8), k.P(3 * T, 9 * T + 8)], c("navy"))
+    k.line([k.P(3 * T + 8, 4 * T), k.P(9 * T + 8, 4 * T), k.P(9 * T + 8, 9 * T), k.P(3 * T + 8, 9 * T), k.P(3 * T + 8, 4 * T)], c("slate"))
     # left back wall (x = 0), lit: plaster + wainscot
     for (y0, y1) in ((0, ROOM_H * T),):
         k.poly([k.P(0, y0, WALL), k.P(0, y1, WALL), k.P(0, y1, 0), k.P(0, y0, 0)], c("silver"))
@@ -48,14 +48,14 @@ def room_shell():
         p = k.P(x0 + 6 + i, 0, z1 - 6 - (i in (1, 2)))
         k.px(*p, c("white"))
     # clock on the right wall
-    p = k.P(6 * T + 8, 0, 38)
+    p = k.P(10 * T + 8, 0, 38)
     k.rect(p[0] - 3, p[1] - 3, 7, 7, c("outline"))
     k.rect(p[0] - 2, p[1] - 2, 5, 5, c("white"))
     k.px(p[0], p[1] - 1, c("ink"))
     k.px(p[0], p[1], c("ink"))
     k.px(p[0] + 1, p[1], c("ink"))
     # framed poster on the left wall: a little rocket on plum
-    Y0, Y1, Z0, Z1 = 5 * T, 5 * T + 12, 24, 40
+    Y0, Y1, Z0, Z1 = 4 * T + 2, 4 * T + 14, 24, 40
     k.poly([k.P(0, Y0, Z1), k.P(0, Y1, Z1), k.P(0, Y1, Z0), k.P(0, Y0, Z0)], c("woodDark"))
     k.poly([k.P(0, Y0 + 1, Z1 - 1), k.P(0, Y1 - 1, Z1 - 1), k.P(0, Y1 - 1, Z0 + 1), k.P(0, Y0 + 1, Z0 + 1)], c("plum"))
     r = k.P(0, Y0 + 6, 32)

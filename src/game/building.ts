@@ -1,7 +1,9 @@
 // Places rooms on the building grid (§5.3). Pure.
 import { ROOM_H, ROOM_W } from "./room";
 
-export const GAP = 3; // corridor tiles between rooms
+/** Corridor tiles between rooms. Back walls are 3 tiles tall, so a wall seen from the front
+ *  reaches about 6 tiles up the screen: a 6-tile corridor keeps it off the room behind. */
+export const GAP = 6;
 export const LOBBY_H = 5;
 
 export type RoomInfo = { id: string; name: string; lastActivity: number };

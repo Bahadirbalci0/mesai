@@ -146,14 +146,21 @@ export function drawDecor(items: readonly { name: string; x: number; y: number }
   });
 }
 
-export function lobbySign(w: number, archive = false): Container {
+/** Building sign, hung above the lobby elevator on a dark plate (it never covers furniture). */
+export function lobbySign(elevator: { x: number; y: number }, archive = false): Container {
   const c = new Container();
-  const text = archive ? "AJAN OFİSİ · ARŞİV KATI" : "AJAN OFİSİ · lobi";
-  const g = new Graphics();
-  drawText(g, text, 0, 0, C.yellow);
+  const text = archive ? "ARŞİV KATI" : "AJAN OFİSİ · LOBİ";
+  const w = measure(text) + 8;
+  const g = new Graphics()
+    .rect(0, 0, w, LINE_H + 4)
+    .fill(C.outline)
+    .rect(1, 1, w - 2, LINE_H + 2)
+    .fill(C.navy);
+  drawText(g, text, 4, 2, C.yellow);
   c.addChild(g);
-  const p = toScreen(w / 2, 1);
-  c.position.set(Math.round(p.x - measure(text) / 2), Math.round(p.y + HALF_H));
+  // the elevator is two tiles wide and ~46 px tall
+  const p = toScreen(elevator.x + 1, elevator.y);
+  c.position.set(Math.round(p.x - w / 2), Math.round(p.y - 46 - LINE_H - 10));
   return c;
 }
 

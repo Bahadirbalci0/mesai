@@ -5,8 +5,9 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 pub const MINI: &str = "mini";
-const MINI_W: f64 = 360.0;
-const MINI_H: f64 = 220.0;
+// a 14×10 room is ~384×260 px at 1×; the mini window shows one whole room
+const MINI_W: f64 = 420.0;
+const MINI_H: f64 = 300.0;
 
 fn setting(app: &AppHandle, key: &str) -> Option<String> {
     app.try_state::<AppState>()?

@@ -62,4 +62,8 @@
 - **Faz 11 — Ayarlar:** Tüm tercihler `settings` tablosunda (izinli önekler: `ui_`, `notify_`, `wd_`, `archive_`, `privacy_`, `room_`, …). `setPref` her değişikliği Tauri olayıyla iki pencereye duyuruyor; `wd_*` değişince bekçi eşikleri yeniden yükleniyor. Oda renkleri yalnızca paletten seçiliyor.
 - **Faz 11 — Arşiv katı:** Ayrı bir sahne yerine aynı bina, farklı oda listesi: asansör kat değiştirir, arşivdeki (süreden uzun boş) odalar çizilir.
 - **Faz 11 — Kurulum:** NSIS (kullanıcı kurulumu, Türkçe + İngilizce) ve MSI; WebView2 gerekirse indirilir (kurulum 3,2 MiB kalsın diye gömülü değil). `AJAN_OFISI_MINI=1` (yalnızca `AJAN_OFISI_QUIET=1` ile) ölçüm için yalnız mini pencereyle açar.
+- **Faz 11 sonrası — Oda boyutu:** 14×10 oda, 6 karelik koridor. Arka duvar 3 kare (48 px) yüksek; önden bakınca ekranda yaklaşık 6 kare yukarı uzanıyor, koridor bundan dar olursa duvar arkadaki odanın zeminine biner.
+- **Faz 11 sonrası — Geçmişten başarım:** sayaçlar sıfırdan, tüm geçmiş (transkript + git + ILERLEME) zaman sırasıyla oynatılarak hesaplanıyor; canlı sayılanlar zaten geçmişin içinde olduğundan çift sayım yok. Yalnızca geçmişte izi olmayanlar (kedi, gazete okuma) korunuyor. Transkriptteki araç sonuçlarına aracı, aynı dosyadaki başlangıç olayından eşleştirerek veriyoruz.
+- **Faz 11 sonrası — Veritabanı onarımı:** açılışta tek seferlik `quick_check`; bozuksa tablo tablo (önce ayarlar ve rozetler) yeni dosyaya kopyalanır, okunamayan satır aralıkları atlanır, `file_offsets` silinip transkriptler baştan okunur. Bozuk dosya silinmez, yanında saklanır.
+- **Faz 11 sonrası — Balon yerleşimi:** her karede tüm balonlar ön/arka sırasına göre dizilir, çakışan arkadaki yukarı kayar; hedef konum ayrı tutulduğu için durağan sahnede yeniden çizim tetiklenmez.
 

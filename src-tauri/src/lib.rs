@@ -6,6 +6,7 @@ pub mod dedup;
 pub mod events;
 pub mod gazette;
 pub mod gitinfo;
+pub mod history;
 pub mod hook_normalize;
 pub mod hook_server;
 pub mod hooks_installer;
@@ -43,6 +44,9 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let db_path = data_dir.join("ajan-ofisi.db");
+            if let Some(bad) = db::repair_if_corrupt(&db_path) {
+                eprintln!("veritabanı onarıldı; bozuk dosya: {}", bad.display());
+            }
             let db = db::Db::open(&db_path)?;
             let mut hook_rx = None;
             let token = hooks_ops::ensure_token(&db);
@@ -138,6 +142,13 @@ pub fn run() {
                 }
                 backfill_done.store(true, Ordering::SeqCst);
                 let _ = handle.emit("data-ready", ());
+                // XP and badges from everything before the app was installed (once)
+                if let Some(st) = handle.try_state::<achievements::AchState>()
+                    && history::rebuild_once(&st.0, &root)
+                    && let Ok(e) = st.0.lock()
+                {
+                    let _ = handle.emit("xp-update", e.snapshot());
+                }
                 let h2 = hub2.clone();
                 transcript::watcher::spawn(root, ingestor, Arc::new(move |evs| h2.dispatch(evs)));
             });

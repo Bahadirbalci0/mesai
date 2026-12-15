@@ -107,8 +107,16 @@ pub fn read(root: &Path) -> Option<GitInfo> {
 
 /// Commits (all branches) with committer time in [from, to), ms. For the gazette.
 pub fn commits_between(root: &Path, from: i64, to: i64) -> u32 {
+    commit_times(root)
+        .into_iter()
+        .filter(|t| *t >= from && *t < to)
+        .count() as u32
+}
+
+/// Committer times (ms) of every commit on any branch, each commit once.
+pub fn commit_times(root: &Path) -> Vec<i64> {
     if !is_repo(root) {
-        return 0;
+        return vec![];
     }
     git(root, &["log", "--all", "--format=%H %ct"])
         .map(|s| {
@@ -117,25 +125,33 @@ pub fn commits_between(root: &Path, from: i64, to: i64) -> u32 {
                 .filter_map(|l| {
                     let (h, t) = l.split_once(' ')?;
                     let t = t.trim().parse::<i64>().ok()? * 1000;
-                    (t >= from && t < to && seen.insert(h.to_string())).then_some(())
+                    seen.insert(h.to_string()).then_some(t)
                 })
-                .count() as u32
+                .collect()
         })
-        .unwrap_or(0)
+        .unwrap_or_default()
 }
 
 /// Pushes in [from, to), ms: "update by push" entries in the remote-tracking refs' reflogs.
 pub fn pushes_between(root: &Path, from: i64, to: i64) -> u32 {
+    push_times(root)
+        .into_iter()
+        .filter(|t| *t >= from && *t < to)
+        .count() as u32
+}
+
+/// Times (ms) of every push recorded in the remote-tracking refs' reflogs.
+pub fn push_times(root: &Path) -> Vec<i64> {
+    let mut out = vec![];
     if !is_repo(root) {
-        return 0;
+        return out;
     }
     let Some(refs) = git(
         root,
         &["for-each-ref", "--format=%(refname)", "refs/remotes"],
     ) else {
-        return 0;
+        return out;
     };
-    let mut n = 0;
     for r in refs
         .lines()
         .map(str::trim)
@@ -155,12 +171,14 @@ pub fn pushes_between(root: &Path, from: i64, to: i64) -> u32 {
                 .rsplit_once("@{")
                 .and_then(|(_, t)| t.trim_end_matches('}').parse::<i64>().ok())
                 .map(|t| t * 1000);
-            if msg.starts_with("update by push") && ts.is_some_and(|t| t >= from && t < to) {
-                n += 1;
+            if let Some(t) = ts
+                && msg.starts_with("update by push")
+            {
+                out.push(t);
             }
         }
     }
-    n
+    out
 }
 
 #[cfg(test)]

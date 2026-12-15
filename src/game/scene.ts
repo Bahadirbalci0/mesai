@@ -67,6 +67,7 @@ export type Selection =
 /** How long each celebration plays (ms). */
 export const CELEBRATION_MS = { commit: 2500, push: 3500, phase_done: 5000 } as const;
 const DESK_STATIONS = STATIONS.filter((s) => s.kind === "desk");
+const DOOR_Y = STATIONS.find((s) => s.kind === "door")!.y;
 
 const ROOM_COLORS = [C.blue, C.green, C.rust, C.plum, C.forest, C.wood, C.pink, C.deepTeal];
 
@@ -92,7 +93,7 @@ export class OfficeScene {
     string,
     { g: Graphics; s: (typeof STATIONS)[number]; r: PlacedRoom; frame: number }
   >();
-  private balloons = new Map<string, { g: Graphics; drawn: string }>();
+  private balloons = new Map<string, { g: Graphics; drawn: string; bx: number; by: number }>();
   private alarms = new Map<string, Graphics>();
   private labels = new Map<string, { g: Graphics; drawn: string }>();
   private paperViews = new Map<string, Graphics>();
@@ -233,7 +234,7 @@ export class OfficeScene {
     this.placed = layoutBuilding(this.rooms);
     const size = buildingSize(Math.max(1, this.placed.length));
     this.floorLayer.addChild(drawBuildingFloor(size.w, size.h, LOBBY_H));
-    this.overlayLayer.addChild(lobbySign(size.w, this.archiveFloor));
+    this.overlayLayer.addChild(lobbySign(ELEVATOR, this.archiveFloor));
     this.elevatorG = new Graphics();
     this.elevatorG.label = "elevator";
     drawElevator(this.elevatorG, this.archiveFloor);
@@ -408,6 +409,7 @@ export class OfficeScene {
         changed = true;
       }
     }
+    if (this.declutterBalloons()) changed = true;
     if (this.syncAlarms(sim, rooms, now)) changed = true;
     if (this.syncCat(now)) changed = true;
     if (this.syncStations(sim, now)) changed = true;
@@ -519,7 +521,7 @@ export class OfficeScene {
         const g = new Graphics();
         g.label = `level:${id}`;
         // on the floor edge in front of the door (front-right corner)
-        const q = toScreen(r.ox + ROOM_W, r.oy + ROOM_H - 2);
+        const q = toScreen(r.ox + ROOM_W, r.oy + DOOR_Y + 2);
         g.position.set(Math.round(q.x) + 2, Math.round(q.y) - 4);
         this.overlayLayer.addChild(g);
         v = { g, level: 0 };
@@ -547,7 +549,7 @@ export class OfficeScene {
       const g = new Graphics();
       g.label = `balloon:${id}`;
       this.overlayLayer.addChild(g);
-      v = { g, drawn: "" };
+      v = { g, drawn: "", bx: x, by: y };
       this.balloons.set(id, v);
     }
     const pulseOn = b.pulse && Math.floor(now / 500) % 2 === 0;
@@ -564,11 +566,40 @@ export class OfficeScene {
       (c.agentId
         ? labelOffset(this.labelLevel.get(c.id) ?? 0) + LABEL_H
         : c.anim === "sit" || c.anim === "sit_type"
-          ? 20
-          : 23) + reply;
-    if (v.g.x !== x || v.g.y !== y - head) {
-      v.g.position.set(x, y - head);
-      changed = true;
+          ? 26
+          : 29) + reply; // above the hair, not over it
+    // where it wants to be; declutterBalloons() decides where it goes
+    v.bx = x;
+    v.by = y - head;
+    return changed;
+  }
+
+  /** Balloons of characters standing close together lift until they no longer overlap: the one
+   *  nearest the front keeps its place, the ones behind move up (deterministic, ≤ 30 balloons). */
+  private declutterBalloons(): boolean {
+    const items = [...this.balloons.entries()]
+      .map(([id, v]) => {
+        const b = v.g.getLocalBounds();
+        return { id, v, x0: v.bx + b.minX, w: b.maxX - b.minX, h: b.maxY - b.minY, top: b.minY };
+      })
+      .sort((a, b) => b.v.by - a.v.by || a.id.localeCompare(b.id));
+    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    let changed = false;
+    for (const it of items) {
+      let y = it.v.by;
+      for (let guard = 0; guard < 8; guard++) {
+        const y0 = y + it.top;
+        const hit = placed.find(
+          (p) => it.x0 < p.x1 && it.x0 + it.w > p.x0 && y0 < p.y1 && y0 + it.h > p.y0,
+        );
+        if (!hit) break;
+        y = hit.y0 - it.h - 1 - it.top;
+      }
+      placed.push({ x0: it.x0, x1: it.x0 + it.w, y0: y + it.top, y1: y + it.top + it.h });
+      if (it.v.g.x !== it.v.bx || it.v.g.y !== y) {
+        it.v.g.position.set(it.v.bx, y);
+        changed = true;
+      }
     }
     return changed;
   }
@@ -775,7 +806,7 @@ export class OfficeScene {
         const g = new Graphics();
         g.label = `board:${id}`;
         const p = toScreen(r.ox + 6, r.oy);
-        g.position.set(Math.round(p.x), Math.round(p.y - WALL_TILES * TILE_H + 14));
+        g.position.set(Math.round(p.x), Math.round(p.y - WALL_TILES * TILE_H + 22));
         this.floorLayer.addChild(g);
         b = { g, drawn: "" };
         this.boards.set(id, b);

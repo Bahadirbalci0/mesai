@@ -149,6 +149,11 @@ pub fn parse_line(line: &str, ctx: &FileCtx) -> ParsedLine {
             }
         }
         "user" => {
+            // first line of a subagent file (`subagents/agent-<id>.jsonl`): the subagent starts here.
+            // Sessions that send no hooks only learn about their subagents this way.
+            if ctx.agent_id.is_some() && v.get("parentUuid").is_some_and(Value::is_null) {
+                out.events.push(mk(900, Kind::SubagentStart));
+            }
             let is_meta = v.get("isMeta").and_then(Value::as_bool) == Some(true)
                 || v.get("isCompactSummary").and_then(Value::as_bool) == Some(true)
                 || v.get("isSidechain").and_then(Value::as_bool) == Some(true)
@@ -198,6 +203,43 @@ pub fn parse_line(line: &str, ctx: &FileCtx) -> ParsedLine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_line_of_subagent_file_starts_the_subagent() {
+        let ctx = FileCtx {
+            session_id: "s".into(),
+            agent_id: Some("a1".into()),
+            agent_type: Some("visual-qa".into()),
+        };
+        let first = r#"{"type":"user","parentUuid":null,"isSidechain":true,"uuid":"u1","timestamp":"2026-12-11T22:15:56.359Z","sessionId":"s","message":{"role":"user","content":"bak"}}"#;
+        let evs = parse_line(first, &ctx).events;
+        let st = evs
+            .iter()
+            .find(|e| e.kind == Kind::SubagentStart)
+            .expect("start");
+        assert_eq!(
+            (st.agent_id.as_deref(), st.agent_type.as_deref()),
+            (Some("a1"), Some("visual-qa"))
+        );
+        let later = first.replace(r#""parentUuid":null"#, r#""parentUuid":"u1""#);
+        assert!(
+            !parse_line(&later, &ctx)
+                .events
+                .iter()
+                .any(|e| e.kind == Kind::SubagentStart)
+        );
+        // the main transcript never starts a subagent
+        let main = FileCtx {
+            session_id: "s".into(),
+            ..Default::default()
+        };
+        assert!(
+            !parse_line(first, &main)
+                .events
+                .iter()
+                .any(|e| e.kind == Kind::SubagentStart)
+        );
+    }
     use crate::events::ToolCategory;
 
     fn ctx() -> FileCtx {

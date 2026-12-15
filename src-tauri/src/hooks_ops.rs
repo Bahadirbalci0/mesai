@@ -16,6 +16,11 @@ pub fn ensure_token(db: &Db) -> String {
     if let Some(t) = db.get_setting("hook_token") {
         return t;
     }
+    // a rebuilt or new database: keep the token Claude Code already sends, if there is one
+    if let Some(t) = user_env_token().filter(|t| t.len() >= 32) {
+        let _ = db.set_setting("hook_token", &t);
+        return t;
+    }
     let t = format!("{}{}", ulid::Ulid::generate(), ulid::Ulid::generate()).to_lowercase();
     let _ = db.set_setting("hook_token", &t);
     t

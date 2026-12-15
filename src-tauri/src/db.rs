@@ -90,9 +90,112 @@ pub fn local_day(ts_ms: i64) -> String {
         .unwrap_or_else(|| "1970-01-01".into())
 }
 
+/// Tables copied by [`repair_if_corrupt`], most valuable first. `events` is a cache: what cannot
+/// be read is rebuilt from the transcripts.
+const TABLES: [&str; 10] = [
+    "settings",
+    "badges",
+    "xp",
+    "gazette",
+    "milestones",
+    "projects",
+    "sessions",
+    "usage",
+    "file_offsets",
+    "events",
+];
+
+/// Check the database at start-up and rebuild it if SQLite reports damage: every row that can
+/// still be read goes into a fresh file, the damaged file is kept next to it as
+/// `ajan-ofisi.db.bozuk-<time>`. Returns that path when a repair happened.
+pub fn repair_if_corrupt(path: &Path) -> Option<std::path::PathBuf> {
+    if !path.exists() {
+        return None;
+    }
+    {
+        let conn = Connection::open(path).ok()?;
+        let ok: String = conn
+            .query_row("PRAGMA quick_check(1)", [], |r| r.get(0))
+            .unwrap_or_default();
+        if ok == "ok" {
+            return None;
+        }
+        // fold the WAL into the main file before copying out of it
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+    }
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let fresh = path.with_extension(format!("db.onarim-{stamp}"));
+    let bad = path.with_extension(format!("db.bozuk-{stamp}"));
+    let _ = std::fs::remove_file(&fresh);
+    {
+        let conn = Connection::open(&fresh).ok()?;
+        conn.execute_batch(SCHEMA).ok()?;
+        conn.execute("ATTACH DATABASE ?1 AS old", [path.to_string_lossy()])
+            .ok()?;
+        for t in TABLES {
+            let _ = salvage(&conn, t);
+        }
+        // a damaged b-tree may read short without an error: re-read every transcript from the
+        // start (token rows are keyed by message id, events by id, so nothing is counted twice)
+        let _ = conn.execute("DELETE FROM main.file_offsets", []);
+        let _ = conn.execute_batch("DETACH DATABASE old;");
+    }
+    for ext in ["db-wal", "db-shm"] {
+        let _ = std::fs::remove_file(path.with_extension(ext));
+    }
+    std::fs::rename(path, &bad).ok()?;
+    std::fs::rename(&fresh, path).ok()?;
+    Some(bad)
+}
+
+/// Copy the readable rows of `table` from `old` (columns by name).
+fn salvage(conn: &Connection, table: &str) -> rusqlite::Result<()> {
+    let cols = |schema: &str| -> rusqlite::Result<Vec<String>> {
+        let mut st = conn.prepare(&format!("PRAGMA {schema}.table_info({table})"))?;
+        st.query_map([], |r| r.get::<_, String>(1))?.collect()
+    };
+    let new = cols("main")?;
+    let old = cols("old")?;
+    let list = new
+        .iter()
+        .filter(|c| old.contains(c))
+        .map(|c| format!("\"{c}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    if list.is_empty() {
+        return Ok(());
+    }
+    let copy = |cond: &str| {
+        conn.execute(
+            &format!(
+                "INSERT OR IGNORE INTO main.{table}({list}) SELECT {list} FROM old.{table} {cond}"
+            ),
+            [],
+        )
+    };
+    // each statement is atomic on its own: a failed bulk copy leaves nothing behind
+    if copy("").is_ok() {
+        return Ok(());
+    }
+    // damaged b-tree: walk it in small rowid ranges and keep whatever still reads
+    let max: i64 = conn
+        .query_row(&format!("SELECT MAX(rowid) FROM old.{table}"), [], |r| {
+            r.get(0)
+        })
+        .unwrap_or(100_000);
+    let mut lo = 0;
+    while lo <= max {
+        let _ = copy(&format!("WHERE rowid >= {lo} AND rowid < {}", lo + 50));
+        lo += 50;
+    }
+    Ok(())
+}
+
 impl Db {
     pub fn open(path: &Path) -> rusqlite::Result<Db> {
         let conn = Connection::open(path)?;
+        // several connections (ingest, boards, gazette, commands) share the file: wait, don't fail
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(SCHEMA)?;
         Ok(Db { conn })
     }
@@ -555,5 +658,95 @@ impl Db {
     pub fn prune_events(&self, older_than: i64) -> rusqlite::Result<usize> {
         self.conn
             .execute("DELETE FROM events WHERE ts < ?1", [older_than])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn damaged_events_table_is_rebuilt_and_the_rest_kept() {
+        let dir = std::env::temp_dir().join(format!("ajan-repair-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ajan-ofisi.db");
+        let root: i64;
+        {
+            let db = Db::open(&path).unwrap();
+            db.set_setting("cat_name", "Pamuk").unwrap();
+            db.conn
+                .execute(
+                    "INSERT INTO file_offsets(path,offset) VALUES('a.jsonl',99)",
+                    [],
+                )
+                .unwrap();
+            for i in 0..400 {
+                db.conn
+                    .execute(
+                        "INSERT INTO events(id,ts,source,kind,session_id,project_id,cwd)
+                         VALUES(?1,?2,'hook','tool_ok','s','p','')",
+                        params![format!("e{i}"), i],
+                    )
+                    .unwrap();
+            }
+            db.conn
+                .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;")
+                .unwrap();
+            root = db
+                .conn
+                .query_row(
+                    "SELECT rootpage FROM sqlite_master WHERE name='events'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+        }
+        assert_eq!(
+            repair_if_corrupt(&path),
+            None,
+            "a healthy file is left alone"
+        );
+        // scribble over the events table's root page
+        let mut bytes = std::fs::read(&path).unwrap();
+        let at = (root as usize - 1) * 4096;
+        for b in &mut bytes[at + 8..at + 300] {
+            *b = 0xA5;
+        }
+        std::fs::write(&path, bytes).unwrap();
+        let bad = repair_if_corrupt(&path).expect("repaired");
+        assert!(bad.exists());
+        let db = Db::open(&path).unwrap();
+        let ok: String = db
+            .conn
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(ok, "ok");
+        assert_eq!(db.get_setting("cat_name").as_deref(), Some("Pamuk"));
+        let offsets: i64 = db
+            .conn
+            .query_row("SELECT COUNT(*) FROM file_offsets", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(offsets, 0, "transcripts are read again to refill events");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod real_copy {
+    /// Repairs a copy of a damaged database given in AJAN_REPAIR_COPY and prints what survived.
+    #[test]
+    #[ignore]
+    fn repair_a_copy() {
+        let p = std::path::PathBuf::from(std::env::var("AJAN_REPAIR_COPY").unwrap());
+        println!("repaired: {:?}", super::repair_if_corrupt(&p));
+        let c = rusqlite::Connection::open(&p).unwrap();
+        for t in super::TABLES {
+            let n: i64 = c.query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0)).unwrap();
+            println!("{t:14} {n}");
+        }
+        let ok: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+        println!("integrity {ok}");
     }
 }

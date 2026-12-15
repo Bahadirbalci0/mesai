@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildingSize, layoutBuilding, visibleRooms } from "./building";
+import { buildingSize, GAP, layoutBuilding, visibleRooms } from "./building";
+import { ROOM_W } from "./room";
 
 const r = (name: string, lastActivity: number) => ({ id: name, name, lastActivity });
 
@@ -8,7 +9,7 @@ describe("building", () => {
     const p = layoutBuilding([r("a", 1), r("b", 3), r("c", 2), r("d", 0)]);
     expect(p.map((x) => x.name)).toEqual(["b", "c", "a", "d"]);
     expect(p[0].ox).toBe(0);
-    expect(p[1].ox).toBe(13);
+    expect(p[1].ox).toBe(ROOM_W + GAP);
     expect(p[3].ox).toBe(0);
     expect(p[3].oy).toBeGreaterThan(p[0].oy);
   });
@@ -24,7 +25,7 @@ describe("building", () => {
   });
 
   it("sizes and archive", () => {
-    expect(buildingSize(3).w).toBe(36);
+    expect(buildingSize(3).w).toBe(3 * ROOM_W + 2 * GAP);
     const now = 100 * 86_400_000;
     expect(visibleRooms([r("eski", 0), r("yeni", now)], now).map((x) => x.name)).toEqual(["yeni"]);
   });

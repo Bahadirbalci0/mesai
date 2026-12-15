@@ -572,6 +572,26 @@ impl Engine {
         }
     }
 
+    /// Clear XP, badges and counters but keep what history cannot rebuild (cat pets, the days
+    /// the gazette was read). Used by the history rebuild.
+    pub fn reset_keeping_personal(&mut self) {
+        let pets = self.st.pets;
+        let days = std::mem::take(&mut self.st.gazette_days);
+        let streak = self.st.best_gazette_streak;
+        self.reset();
+        self.st.pets = pets;
+        self.st.gazette_days = days;
+        self.st.best_gazette_streak = streak;
+        self.save();
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut out = Outcome::default();
+        self.check(now, "", &mut out);
+    }
+
+    pub fn db(&self) -> &Db {
+        &self.db
+    }
+
     pub fn reset(&mut self) {
         let _ = self
             .db

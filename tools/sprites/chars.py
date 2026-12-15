@@ -69,14 +69,23 @@ def big(anim, i, back):
     f.r(-5 + s, -10 + y0, 10, 1, "wine")  # belt line / hem
     if not back:
         f.r(0 + s, -18 + y0, 2, 2, "skin")  # collar opening
+    else:
+        f.r(-3 + s, -18 + y0, 6, 1, "wine")  # collar seen from behind
     # --- head
     hy = -26 + y0
     f.r(-4 + s, hy, 8, 8, "skin")
     f.r(2 + s, hy + 1, 2, 7, "skinDark")
     if back:
-        f.r(-4 + s, hy - 1, 8, 8, "yellow")
-        f.r(2 + s, hy, 2, 7, "amber")
-        f.r(-4 + s, hy + 7, 8, 1, "amber")
+        # hair down to the nape, ears at the sides, a crown whorl: reads as a head, not a block
+        f.r(-4 + s, hy - 1, 8, 7, "yellow")
+        f.r(2 + s, hy, 2, 6, "amber")
+        f.r(-1 + s, hy + 1, 2, 1, "amber")
+        f.r(0 + s, hy + 2, 1, 1, "amber")
+        f.r(-3 + s, hy + 6, 6, 2, "skin")  # nape
+        f.r(1 + s, hy + 6, 2, 2, "skinDark")
+        f.r(-5 + s, hy + 3, 1, 2, "skin")  # ears, one pixel outside the hair
+        f.r(4 + s, hy + 3, 1, 2, "skinDark")
+        f.r(-3 + s, hy + 5, 6, 1, "amber")  # hairline
     else:
         f.r(-4 + s, hy - 1, 8, 3, "yellow")
         f.r(-4 + s, hy + 2, 2, 3, "yellow")  # hair at the back of the head (left)
@@ -118,9 +127,12 @@ def big(anim, i, back):
         f.r(9 + s, -21 + y0 + j, 1, 2, "navy")  # marker
     elif anim == "read":
         arm_down(-7)
-        f.r(3 + s, -15 + y0 + j, 6, 4, "rust")  # book
-        f.r(3 + s, -15 + y0 + j, 6, 1, "sand")
-        f.r(6 + s, -15 + y0 + j, 1, 4, "woodDark")
+        if not back:  # from behind the book is hidden by the body
+            f.r(3 + s, -15 + y0 + j, 6, 4, "rust")  # book
+            f.r(3 + s, -15 + y0 + j, 6, 1, "sand")
+            f.r(6 + s, -15 + y0 + j, 1, 4, "woodDark")
+        else:
+            f.r(5 + s, -16 + y0, 2, 4, "hot")  # elbow out: holding something in front
     elif anim == "search":
         arm_down(-7)
         arm_fwd(-15, 3)
@@ -153,9 +165,6 @@ def big(anim, i, back):
     else:
         arm_down(-7)
         arm_down(5)
-    if back:
-        # seen from behind: the arm reaching forward is hidden by the body, draw the body again on top
-        pass
     f.outline()
     return f.im
 
@@ -176,8 +185,11 @@ def small(anim, i, back):
     f.r(-3 + s, hy, 6, 6, "skin")
     f.r(1 + s, hy + 1, 2, 5, "skinDark")
     if back:
-        f.r(-3 + s, hy - 1, 6, 6, "yellow")
-        f.r(1 + s, hy, 2, 5, "amber")
+        f.r(-3 + s, hy - 1, 6, 5, "yellow")
+        f.r(1 + s, hy, 2, 4, "amber")
+        f.r(-2 + s, hy + 4, 4, 2, "skin")  # nape
+        f.r(-4 + s, hy + 2, 1, 1, "skin")  # ears
+        f.r(3 + s, hy + 2, 1, 1, "skinDark")
     else:
         f.r(-3 + s, hy - 1, 6, 2, "yellow")
         f.r(-3 + s, hy + 1, 1, 2, "yellow")

@@ -4,7 +4,15 @@ import chatter from "./chatter.tr.json";
 import type { AgentEvent, ToolCategory } from "../types";
 import { findPath, key, nearestFree, type Tile } from "./path";
 import type { IconName } from "./pixelFont";
-import { blockedTiles, ROOM_H, ROOM_W, STATIONS, stationFor, type Station } from "./room";
+import {
+  blockedTiles,
+  ROOM_CENTER,
+  ROOM_H,
+  ROOM_W,
+  STATIONS,
+  stationFor,
+  type Station,
+} from "./room";
 
 export type Dir = "NE" | "NW" | "SE" | "SW";
 export type Anim =
@@ -681,7 +689,7 @@ export class CharacterSim {
     if (c.agentId) {
       // next to the boss's place, never on it
       const boss = this.chars.get(c.sessionId);
-      const at = boss ? this.homeTile(boss) : { x: 5, y: 4 };
+      const at = boss ? this.homeTile(boss) : ROOM_CENTER;
       // prefer tiles in front of the desk (nearer the viewer) so desks never hide them
       const taken = this.taken(c);
       for (const [dx, dy] of [
@@ -704,7 +712,7 @@ export class CharacterSim {
     }
     if (c.desk !== null) return DESKS[c.desk].access;
     // more than four sessions: stand somewhere near the middle
-    return this.freeTileNear({ x: 5, y: 4 }, c) ?? { x: 5, y: 4 };
+    return this.freeTileNear(ROOM_CENTER, c) ?? ROOM_CENTER;
   }
 
   private goDesk(c: Character, anim: Anim, mode: Mode = "desk") {

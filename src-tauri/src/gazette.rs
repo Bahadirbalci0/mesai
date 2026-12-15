@@ -84,6 +84,7 @@ pub fn stats(db: &Db, day: &str, commits: u32, pushes: u32) -> Stats {
     let mut agents: HashMap<String, u32> = HashMap::new();
     // per session: test failures waiting for a later passing test
     let mut open_fails: HashMap<String, u32> = HashMap::new();
+    let mut seen_agents: std::collections::HashSet<(String, Option<String>)> = Default::default();
     for (ts, kind, sid, agent_id, agent_type, pid, cat, _summary) in
         db.events_between(from, to).unwrap_or_default()
     {
@@ -94,7 +95,8 @@ pub fn stats(db: &Db, day: &str, commits: u32, pushes: u32) -> Stats {
         }
         match kind.as_str() {
             "prompt" if agent_id.is_none() => st.prompts += 1,
-            "subagent_start" => {
+            // hook and transcript may both report the same run: count each agent id once
+            "subagent_start" if seen_agents.insert((sid.clone(), agent_id.clone())) => {
                 *agents
                     .entry(agent_type.clone().unwrap_or_else(|| "alt ajan".into()))
                     .or_default() += 1
