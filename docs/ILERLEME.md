@@ -82,7 +82,7 @@
 - **XP ve rozetler geçmişten:** ilk açılışta bir kez (`ach_history`), tüm transkriptler, projelerin tüm commit ve push geçmişi ve ILERLEME dosyalarındaki biten fazlar zaman sırasıyla yeniden oynatılıyor. Kedi sevme sayısı ve gazete okuma günleri korunuyor. Gerçek veride kuru deneme: 12.637 olay, seviye 10, 20 rozetin 16'sı.
 - **Veritabanı onarımı:** açılışta `quick_check`; bozuksa okunabilen her satır yeni dosyaya taşınıyor, bozuk dosya `ajan-ofisi.db.bozuk-<zaman>` olarak saklanıyor, transkriptler baştan okunuyor. Token, onarılan veritabanında yoksa Windows ortam değişkenindeki mevcut değerden alınıyor (hook'lar kopmuyor). Bağlantılara 5 sn `busy_timeout`.
 - **Sanat:** arkadan bakan karakterlerde saç/ense/kulak/tepe ayrı okunuyor; yan yana karakterlerin balonları çakışmıyor (öndeki yerinde kalır, arkadaki yukarı kayar); lobi tabelası asansörün üstünde koyu levhada.
-- Sahte test odaları (`hooktest`, `kabul4`) veritabanından silindi.
+- Geçici klasörlerdeki oturumlar (`%TEMP%`, `/tmp`; test ve deneme oturumları) oda olarak gösterilmiyor; kayıtları silinmiyor. Ayarlar → Odalar'da her oda için "Gizle" var. Claude masaüstünün `scratch-workspaces` oturumları gerçek konuşma olduğu için oda olarak kalıyor.
 - visual-qa sonrası: mini pencere 420×300 (bir oda 1×'de tam sığıyor), balonlar saçın üstünde, sayaç panosu duvarın içinde, tabela "AJAN OFİSİ · LOBİ" / "ARŞİV KATI", arkadan bakan karakterde kulaklar görünür ve kitap gizli, saat raftan uzak.
 
 ## Faz 11 kabul kontrolü

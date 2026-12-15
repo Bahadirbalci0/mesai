@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inTauri, invoke, listen, onAgentEvents } from "./bridge";
 import { archivedRooms, visibleRooms } from "./game/building";
-import { loadRoomPrefs, roomPrefs } from "./roomPrefs";
+import { loadRoomPrefs, roomPrefs, shownRoom } from "./roomPrefs";
 import { createPixiApp } from "./game/pixiSetup";
 import { loadSprites } from "./game/sprites";
 import { loadReplay, play, readReplayOptions } from "./game/replay";
@@ -547,7 +547,7 @@ function getScene(host: HTMLElement): Promise<OfficeScene> {
 
 /** Rooms on the current floor (office or Archive floor), with the user's names and colours. */
 function currentSceneRooms() {
-  const all = Object.values(useOffice.getState().rooms);
+  const all = Object.values(useOffice.getState().rooms).filter((r) => shownRoom(r.id));
   const now = Date.now();
   const list = roomPrefs.archive
     ? archivedRooms(all, now, roomPrefs.days)
@@ -562,7 +562,7 @@ function currentSceneRooms() {
 }
 
 function applyRooms(scene: OfficeScene) {
-  const all = Object.values(useOffice.getState().rooms);
+  const all = Object.values(useOffice.getState().rooms).filter((r) => shownRoom(r.id));
   scene.archivedCount = archivedRooms(all, Date.now(), roomPrefs.days).length;
   scene.setRooms(currentSceneRooms(), roomPrefs.archive);
 }

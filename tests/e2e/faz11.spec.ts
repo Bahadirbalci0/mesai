@@ -124,11 +124,20 @@ test.describe("Faz 11 – Arşiv katı ve ayarlar", () => {
     // room name + colour
     await s.getByTestId("tab-odalar").click();
     const row = s.locator("[data-testid^=room-]").filter({ hasText: "oyun" });
-    await row.locator("input").fill("Oyun Atölyesi");
-    await row.locator("input").blur();
+    await row.locator("input:not([type=checkbox])").fill("Oyun Atölyesi");
+    await row.locator("input:not([type=checkbox])").blur();
     await row.locator(".sw").first().click();
     await expect
       .poll(() => page.evaluate(() => window.__office!.scene.placedRooms.map((r) => r.name).sort()))
       .toEqual(["Oyun Atölyesi", "ajan-ofisi", "ev3d"]);
+    // hiding a room takes it out of the office
+    await s
+      .locator("[data-testid^=room-]")
+      .filter({ hasText: "ev3d" })
+      .locator("input[type=checkbox]")
+      .check();
+    await expect
+      .poll(() => page.evaluate(() => window.__office!.scene.placedRooms.map((r) => r.name).sort()))
+      .toEqual(["Oyun Atölyesi", "ajan-ofisi"]);
   });
 });

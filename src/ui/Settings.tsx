@@ -3,7 +3,13 @@ import { useEffect, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { P } from "../game/palette";
 import { getPref, setPref } from "../prefs";
-import { ARCHIVE_DAYS_DEFAULT, parseDays, parseOverrides, type RoomOverride } from "../roomPrefs";
+import {
+  ARCHIVE_DAYS_DEFAULT,
+  isTempRoom,
+  parseDays,
+  parseOverrides,
+  type RoomOverride,
+} from "../roomPrefs";
 import { useOffice } from "../store/office";
 import {
   CatSettings,
@@ -282,10 +288,14 @@ function RoomSettings() {
     const next = { ...ov, [id]: { ...ov[id], ...o } };
     if (!next[id].name) delete next[id].name;
     if (next[id].color === undefined) delete next[id].color;
-    if (!next[id].name && next[id].color === undefined) delete next[id];
+    if (!next[id].hidden) delete next[id].hidden;
+    if (!next[id].name && next[id].color === undefined && !next[id].hidden) delete next[id];
     save(next);
   };
-  const list = Object.values(rooms).sort((a, b) => b.lastActivity - a.lastActivity);
+  const list = Object.values(rooms)
+    .filter((r) => !isTempRoom(r.id))
+    .sort((a, b) => b.lastActivity - a.lastActivity);
+  const temp = Object.values(rooms).filter((r) => isTempRoom(r.id)).length;
   return (
     <>
       <h3>Odalar</h3>
@@ -305,6 +315,17 @@ function RoomSettings() {
                   onBlur={(e) => update(r.id, { name: e.target.value.trim() || undefined })}
                 />
               </td>
+              <td>
+                <label title="Ofiste gösterme (kayıtlar silinmez)">
+                  <input
+                    type="checkbox"
+                    data-testid={`hide-${r.id}`}
+                    checked={!!ov[r.id]?.hidden}
+                    onChange={(e) => update(r.id, { hidden: e.target.checked || undefined })}
+                  />{" "}
+                  Gizle
+                </label>
+              </td>
               <td className="swatches">
                 {ROOM_SWATCHES.map((c) => (
                   <button
@@ -321,8 +342,14 @@ function RoomSettings() {
         </tbody>
       </table>
       <p className="muted">
-        Boş ad: klasör adı kullanılır. Renge tekrar tıklayınca varsayılana döner.
+        Boş ad: klasör adı kullanılır. Renge tekrar tıklayınca varsayılana döner. Gizlenen oda
+        ofiste görünmez; oturum kayıtları silinmez.
       </p>
+      {temp > 0 && (
+        <p className="muted">
+          Geçici klasörlerdeki {temp} oturum (test ve deneme oturumları) oda olarak gösterilmiyor.
+        </p>
+      )}
     </>
   );
 }
