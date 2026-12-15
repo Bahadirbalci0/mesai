@@ -12,7 +12,7 @@
 | 7 | tamamlandı ✅ | kullanım raporu (gün/7/30, proje yığılmış çubuk, proje tablosu, ısı haritası, modeller), odadaki token panosu, bağlam çöp kutusu, opsiyonel maliyet tahmini |
 | 8 | tamamlandı ✅ | odadaki proje panosu (faz + git, duvar eğimine uygun), commit zili / push roketi / faz kutlaması, lobide Ofis Gazetesi + arşiv + Şimdi bas, 23:00 baskısı |
 | 9 | tamamlandı ✅ | ofis kedisi (davranış ağacı, sevme), boştaki karakterlerin dolaşması ve şablonlu sohbet, XP/seviye + 20 rozet + Başarımlar odası, 3 ses paketi + Sessiz, sessiz saatler, oda başına paket, kullanıcı paketi |
-| 10 | başlamadı | |
+| 10 | tamamlandı ✅ | Kod + Blender sprite hattı (`tools/sprites/`), 32 renk palet, tüm istasyon/mobilya/oda/lobi asset'leri, karakter + alt ajan animasyonları (oturum rengine boyama), kedi, çöp kutusu, zil/konfeti/roket, 20 rozet ikonu, sessiz açılış |
 | 11 | başlamadı | |
 
 ## Faz 0 kabul kontrolü
@@ -76,6 +76,15 @@
 - Gerçek uygulama: ana pencere tepside/gizliydi, kullanıcının pencerelerine dokunulmadı; panelin gerçek verideki değerleri data-qa ile doğrulandı.
 - Testler: 51 Vitest, 14 Playwright, 49 Rust.
 
+## Faz 10 kabul kontrolü
+- ✅ **Tüm geçici asset'ler değişti:** kodla çizilmiş kutular ve kapsül karakterler kaldırıldı (`placeholders.ts` → `art.ts`, artık yalnızca atlas çiziyor). Atlas: `src/assets/sprites/atlas.png` (71 kare: 13 istasyon + animasyon kareleri, oda kabuğu, 3 zemin karosu, lobi dekoru, kedi 18 kare, çöp kutusu 0–3 + taşma, kağıt, zil, konfeti, roket, kalp, kupa, Blender koltuğu) ve `chars.png` (120 kare: 14 animasyon × ön/arka × büyük/alt ajan). 20 rozet ikonu `badges/` (kilitli sürümleriyle). Eksik kare olmadığı Vitest ile testli (`sprites.test.ts`).
+- ✅ **Palet:** `check_palette.py` 42 dosyada 0 palet dışı renk; `build.py` palet dışı renkte durur.
+- ✅ **Blender → sprite hattı:** `render_sheet.py` (Blender 4.4 headless, orto, X 60° Z 45°, 4 yön, 64×64, AA kapalı) → `quantize.py` (palete oturtma + dış hat). Lobideki mavi koltuk bu hattan geliyor.
+- ✅ **visual-qa stil tutarlılığı:** 9 sabit kare (bina 1×, oda 3×, alt ajan 4×, çöp kutusu, pano + kutlama, kedi, saklanan kedi, başarımlar, lobi). İlk turda iki engel çıktı ve düzeltildi: duvar panosundaki eğik yazı kırılıyordu (artık duvara asılı düz tabela), saklanan kedi düz siyah kutu gibiydi (yeniden çizildi: yatık kulak, iri gözler, kuyruk ucu, gölge). Ayrıca lobi dekoru çakışmaları ve başarımlar panelinin alt kenarı düzeltildi. Bulanıklık yok (tüm zoom'larda tam piksel blok), derinlik sırası doğru, Türkçe karakterler doğru.
+- Çalışma zamanı: tek atlas dokusundan `g.texture()` ile çizim; karakterler oturum renklerine kanvasta bir kez boyanıp önbelleğe alınıyor; çalışılan istasyonun ekranı/ışıkları 2 fps animasyonlu; detay panelindeki portre aynı sprite'tan.
+- Kullanıcı isteği üzerine: uygulama geliştirme sırasında `AJAN_OFISI_QUIET=1` ile tepside sessiz başlıyor, pencere öne gelmiyor; Rust değişikliklerinde kendiliğinden yeniden başlamıyor (`--no-watch`).
+- Testler: 65 Vitest, 22 Playwright, 61 Rust.
+
 ## Faz 9 kabul kontrolü
 - ✅ **Kedi hata serisinde saklanır:** hata serisi uyarısı alan karakterin masasının altına gidiyor, yalnızca gözleri görünüyor (birim testi + replay e2e `faz9-errors` + ekran görüntüsü).
 - ✅ **Kedi onay bekleyenin yanına gider:** 2 karo içinde oturup "miyav?" diyor, miyavlama sesi bir kez çalıyor; onay cevaplanınca balon kalkıyor (birim testi + replay e2e `faz9`).
@@ -96,6 +105,7 @@
 - Testler: 51 Vitest, 17 Playwright, 56 Rust.
 
 ## Açık sorunlar
+- **Sanat iyileştirmeleri (visual-qa önerileri, ertelendi):** karakterler arkadan bakınca kafa tek renk blok gibi okunuyor (saça vurgu/yaka çizgisi); karakterlerin yalnız ön/arka kareleri var (yan yönler aynalama); `chat`/`stomp` için ayrı animasyon yok (wave/press_button kullanılıyor); alt ajan etiketi küçük sprite'ın başına yakın; aynı karakterde iki balon üst üste binebiliyor.
 - **Başarımlar geçmişi saymıyor:** XP ve rozetler Faz 9 kurulduktan sonraki olaylardan birikiyor; eski oturumlar, commit'ler ve fazlar geriye dönük sayılmıyor (tek istisna: uygulama açılmadan önce başlamış oturumlar ilk görüldüklerinde sayılıyor).
 - Kedinin sevilme sayısı, gazete açma günleri gibi sayaçlar `settings` tablosunda `ach_state` JSON'unda; "Başarımları sıfırla" hepsini siliyor.
 - **Alt ajanlar yalnızca hook'la sayılıyor:** hook göndermeyen oturumların alt ajanları (yalnızca `subagents/agent-*.jsonl`) transkriptten `subagent_start` üretmiyor; gazetedeki alt ajan haberi bu oturumlar için eksik kalır. Çözüm: alt ajan dosyasının ilk satırından olay üretmek.

@@ -4,28 +4,16 @@ import { type AchSnapshot, type Badge, useAch } from "../achievements";
 import { inTauri, invoke } from "../bridge";
 import { useOffice } from "../store/office";
 
-const BADGE_ICON: Record<string, string> = {
-  first_session: "👣",
-  phase_hunter: "🎯",
-  project_finisher: "🏁",
-  clean_streak: "✅",
-  recovery: "🩹",
-  push_master: "🚀",
-  team_lead: "👥",
-  cleaner: "🧹",
-  night_owl: "🦉",
-  early_bird: "🐓",
-  multi_arm: "🐙",
-  cat_friend: "🐈",
-  gazette_reader: "📰",
-  librarian: "📚",
-  toolbox: "🧰",
-  first_commit: "🔔",
-  first_push: "🛰",
-  century: "💯",
-  marathon: "🏃",
-  level_10: "⭐",
-};
+// Pixel badge icons from tools/sprites/props.py (16×16, shown at 2×); unknown ids get the medal emoji.
+const BADGE_PNG = import.meta.glob<string>("../assets/sprites/badges/*.png", {
+  eager: true,
+  import: "default",
+});
+function BadgeIcon({ id, locked = false }: { id: string; locked?: boolean }) {
+  const src = BADGE_PNG[`../assets/sprites/badges/${id}${locked ? "_locked" : ""}.png`];
+  if (!src) return <span className="badge-icon">🏅</span>;
+  return <img className="badge-icon px" src={src} width={32} height={32} alt="" />;
+}
 
 function Bar({ into, need }: { into: number; need: number }) {
   const pct = Math.max(0, Math.min(100, Math.round((into / Math.max(1, need)) * 100)));
@@ -40,7 +28,7 @@ function BadgeCard({ b }: { b: Badge }) {
   const got = b.earnedAt !== null;
   return (
     <div className={`badge ${got ? "got" : "locked"}`} data-testid={`badge-${b.id}`}>
-      <div className="badge-icon">{BADGE_ICON[b.id] ?? "🏅"}</div>
+      <BadgeIcon id={b.id} locked={!got} />
       <div className="badge-name">{b.name}</div>
       <div className="badge-desc">{b.desc}</div>
       {got ? (
@@ -159,7 +147,7 @@ export function AchievementToasts() {
     <div className="toasts">
       {toasts.map((a) => (
         <div key={a.id} className="toast" data-testid="achievement-toast">
-          <span className="badge-icon">{BADGE_ICON[a.id] ?? "🏅"}</span>
+          <BadgeIcon id={a.id} />
           <div>
             <b>Yeni rozet: {a.name}</b>
             <div className="muted">{a.desc}</div>

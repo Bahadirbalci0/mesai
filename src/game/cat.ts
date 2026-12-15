@@ -1,6 +1,6 @@
 // The office cat (§5.7.8): one cat for the whole building, a small priority behaviour tree.
 // Pure and deterministic (world tiles, simulation time), so replays freeze the same way.
-import { LOBBY_H, type PlacedRoom } from "./building";
+import { LOBBY_H, lobbyDecor, type PlacedRoom } from "./building";
 import { findPath, key, nearestFree, type Tile } from "./path";
 import { blockedTiles, ROOM_H, ROOM_W, STATIONS } from "./room";
 import { rand, type Character } from "./sim";
@@ -122,6 +122,7 @@ export class CatSim {
     const sig = `${world.w}x${world.h}:${world.rooms.map((r) => `${r.ox},${r.oy}`).join(";")}`;
     if (sig === this.blockedCache) return this.blocked;
     const b = new Set<string>([key(STAND), key(TROPHY)]);
+    for (const d of lobbyDecor(world.w)) for (const [x, y] of d.tiles) b.add(`${x},${y}`);
     for (const r of world.rooms) {
       for (const t of ROOM_BLOCKED) {
         const [x, y] = t.split(",").map(Number);

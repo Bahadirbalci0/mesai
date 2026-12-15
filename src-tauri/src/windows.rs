@@ -25,6 +25,10 @@ fn set_setting(app: &AppHandle, key: &str, value: &str) {
     }
 }
 
+pub fn quiet_start() -> bool {
+    std::env::var("AJAN_OFISI_QUIET").is_ok_and(|v| v == "1")
+}
+
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -163,8 +167,15 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
         }
     }
 
-    if setting(handle, "ui_mini_open").as_deref() == Some("1") {
-        let _ = toggle_mini(handle);
+    // AJAN_OFISI_QUIET=1: start in the tray only (development restarts must not pop windows
+    // over the user's work). The main window is created hidden (tauri.conf.json).
+    if !quiet_start() {
+        if let Some(w) = handle.get_webview_window("main") {
+            let _ = w.show();
+        }
+        if setting(handle, "ui_mini_open").as_deref() == Some("1") {
+            let _ = toggle_mini(handle);
+        }
     }
     Ok(())
 }

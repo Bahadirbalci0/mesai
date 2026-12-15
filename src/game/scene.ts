@@ -1,8 +1,15 @@
 // Building scene: layers, depth sorting, camera input, render-on-demand.
 import { Application, Container, Graphics } from "pixi.js";
-import { buildingSize, LOBBY_H, layoutBuilding, type PlacedRoom, type RoomInfo } from "./building";
+import {
+  buildingSize,
+  LOBBY_H,
+  layoutBuilding,
+  lobbyDecor,
+  type PlacedRoom,
+  type RoomInfo,
+} from "./building";
 import { type Camera, fit, pan, zoomAt } from "./camera";
-import { drawCharacter, frameAt, lookFor } from "./characterArt";
+import { frameAt, lookFor } from "./characterArt";
 import { formatTokens } from "../format";
 import type { Board, Celebration } from "../boards";
 import { ambientTint, nightFactor, roomLightsOn } from "./daynight";
@@ -24,6 +31,8 @@ import {
   drawPaper,
   drawBuildingFloor,
   drawCat,
+  drawCharacter,
+  drawDecor,
   drawHeart,
   drawLevelPlaque,
   drawTrophyCase,
@@ -32,7 +41,7 @@ import {
   drawStation,
   lobbySign,
   roomPlate,
-} from "./placeholders";
+} from "./art";
 import { ROOM_H, ROOM_W, STATIONS } from "./room";
 import { binTile } from "./sim";
 import type { CharacterSim } from "./sim";
@@ -75,6 +84,11 @@ export class OfficeScene {
   private clock: () => number = () => Date.now();
   private frozen = false;
   private views = new Map<string, { g: Graphics; drawn: string; placed: string }>();
+  /** Stations whose screens / LEDs animate while someone works there (Faz 10). */
+  private stationViews = new Map<
+    string,
+    { g: Graphics; s: (typeof STATIONS)[number]; r: PlacedRoom; frame: number }
+  >();
   private balloons = new Map<string, { g: Graphics; drawn: string }>();
   private alarms = new Map<string, Graphics>();
   private labels = new Map<string, { g: Graphics; drawn: string }>();
@@ -181,6 +195,7 @@ export class OfficeScene {
     for (const l of [this.floorLayer, this.objectLayer, this.overlayLayer])
       l.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.views.clear();
+    this.stationViews.clear();
     this.balloons.clear();
     this.alarms.clear();
     this.labels.clear();
@@ -205,6 +220,13 @@ export class OfficeScene {
     this.stand.position.set(Math.round(sp.x), Math.round(sp.y));
     this.stand.zIndex = 5 * 100;
     this.objectLayer.addChild(this.stand);
+    const decor = lobbyDecor(size.w);
+    drawDecor(decor).forEach((g, i) => {
+      const d = decor[i];
+      const far = d.tiles.reduce((m, [x, y]) => Math.max(m, x + y), 0);
+      g.zIndex = (far + 1) * 100;
+      this.objectLayer.addChild(g);
+    });
     this.trophy = new Graphics();
     this.trophy.label = "trophy-case";
     drawTrophyCase(this.trophy, this.levels.earned, this.levels.global);
@@ -222,7 +244,7 @@ export class OfficeScene {
     this.plaques.clear();
     for (const r of this.placed) {
       const tint = hashColor(r.id, ROOM_COLORS);
-      const shell = drawRoomShell(r.ox, r.oy, C.sand, C.tan, C.steel);
+      const shell = drawRoomShell(r.ox, r.oy);
       shell.label = `room:${r.id}`;
       this.floorLayer.addChild(shell);
       for (const s of STATIONS) {
@@ -230,6 +252,7 @@ export class OfficeScene {
         g.zIndex = footprintDepth(r.ox + s.x, r.oy + s.y, s.w, s.h);
         g.label = `room:${r.id}:${s.id}`;
         this.objectLayer.addChild(g);
+        this.stationViews.set(`${r.id}:${s.id}`, { g, s, r, frame: 0 });
       }
       this.overlayLayer.addChild(roomPlate(r.name, r.ox, r.oy, tint));
     }
@@ -359,7 +382,30 @@ export class OfficeScene {
     }
     if (this.syncAlarms(sim, rooms, now)) changed = true;
     if (this.syncCat(now)) changed = true;
+    if (this.syncStations(sim, now)) changed = true;
     if (this.syncPlaques(rooms)) changed = true;
+    return changed;
+  }
+
+  /** A station animates (frame 0/1, 2 fps) while a character works at its access tile. */
+  private syncStations(sim: CharacterSim, now: number): boolean {
+    const busy = new Set<string>();
+    for (const c of sim.chars.values()) {
+      if (c.gone || c.path.length) continue;
+      if (c.mode !== "working" && c.mode !== "desk") continue;
+      if (c.mode === "desk" && c.anim !== "sit_type") continue;
+      busy.add(`${c.projectId}:${Math.round(c.x)},${Math.round(c.y)}`);
+    }
+    let changed = false;
+    const tick = Math.floor(now / 500) % 2;
+    for (const v of this.stationViews.values()) {
+      const on = busy.has(`${v.r.id}:${v.s.access.x},${v.s.access.y}`);
+      const f = on ? tick : 0;
+      if (f === v.frame) continue;
+      drawStation(v.s, v.r.ox, v.r.oy, f, v.g);
+      v.frame = f;
+      changed = true;
+    }
     return changed;
   }
 
@@ -392,7 +438,7 @@ export class OfficeScene {
     const drawn = `${anim}|${frame}|${cat.dir}|${cat.mood}|${heart}|${balloon}|${p.x},${p.y}`;
     if (drawn === this.catDrawn) return false;
     this.catDrawn = drawn;
-    drawCat(g, anim, frame, cat.dir, cat.mood);
+    drawCat(g, anim, frame, cat.dir, cat.mood, cat.balloon() === "mrrr");
     if (heart >= 0) drawHeart(g, now - this.heartAt);
     g.position.set(Math.round(p.x), Math.round(p.y));
     // on / under a desk the cat belongs to that desk's depth

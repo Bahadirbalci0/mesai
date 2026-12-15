@@ -30,3 +30,38 @@ export function buildingSize(n: number, cols = 3): { w: number; h: number } {
 export function visibleRooms<T extends RoomInfo>(rooms: T[], now: number, days = 14): T[] {
   return rooms.filter((r) => now - r.lastActivity <= days * 86_400_000);
 }
+
+export type Decor = { name: string; x: number; y: number; tiles: [number, number][] };
+
+/** Lobby furniture and corridor plants (Faz 10). `tiles`: what the cat cannot walk through. */
+export function lobbyDecor(w: number): Decor[] {
+  const out: Decor[] = [
+    { name: "plant_big", x: 0, y: 0, tiles: [[0, 0]] },
+    {
+      name: "reception",
+      x: 3,
+      y: 0,
+      tiles: [
+        [3, 0],
+        [4, 0],
+        [5, 0],
+      ],
+    },
+    { name: "water_cooler_0", x: 1, y: 0, tiles: [[1, 0]] },
+    {
+      name: "sofa",
+      x: 0,
+      y: 3,
+      tiles: [
+        [0, 3],
+        [1, 3],
+        [2, 3],
+      ],
+    },
+    { name: "bl_armchair_se", x: 4, y: 3, tiles: [[4, 3]] },
+    { name: "plant", x: 9, y: 4, tiles: [[9, 4]] },
+  ];
+  for (let x = 12; x < w - 1; x += 9)
+    out.push({ name: x % 2 ? "plant_big" : "plant", x, y: 0, tiles: [[x, 0]] });
+  return out;
+}

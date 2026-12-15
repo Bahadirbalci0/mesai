@@ -474,6 +474,7 @@ canvas {
 .debug.ach {
   width: min(640px, 55vw);
   padding-top: 44px;
+  padding-bottom: 24px;
 }
 .ach-close {
   position: absolute;
@@ -522,6 +523,10 @@ canvas {
 }
 .badge-icon {
   font-size: 22px;
+}
+.badge-icon.px {
+  image-rendering: pixelated;
+  display: block;
 }
 .badge-name {
   font-weight: bold;

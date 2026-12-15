@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { inTauri, invoke, listen, onAgentEvents } from "./bridge";
 import { visibleRooms } from "./game/building";
 import { createPixiApp } from "./game/pixiSetup";
+import { loadSprites } from "./game/sprites";
 import { loadReplay, play, readReplayOptions } from "./game/replay";
 import type { ReplayEvent } from "./game/replay";
 import { OfficeScene, type Selection } from "./game/scene";
@@ -512,7 +513,7 @@ function MainChrome({
 let scenePromise: Promise<OfficeScene> | null = null;
 
 function getScene(host: HTMLElement): Promise<OfficeScene> {
-  scenePromise ??= createPixiApp(host).then((app) => {
+  scenePromise ??= Promise.all([createPixiApp(host), loadSprites()]).then(([app]) => {
     const scene = new OfficeScene(app);
     if (replayOpts) scene.setHourOverride(replayOpts.hour ?? 12);
     if (isMini) scene.frameMs = 66; // ≤ 15 fps in the mini window

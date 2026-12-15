@@ -1,4 +1,5 @@
-// Code-drawn placeholder assets (§6.3): iso boxes, floors, walls. Game logic never depends on these.
+// Scene art (Faz 10): sprites from the atlas (tools/sprites/build.py) + pixel-font text drawn in code.
+// Game logic never depends on these.
 import { Container, Graphics } from "pixi.js";
 import {
   drawIcon,
@@ -11,6 +12,8 @@ import {
 } from "./pixelFont";
 import { HALF_H, HALF_W, TILE_H, WALL_TILES, toScreen } from "./iso";
 import { C } from "./palette";
+import { charSprite, type Look, put, spr } from "./sprites";
+import type { Anim, Dir } from "./sim";
 import { ROOM_H, ROOM_W, type Station, type StationKind } from "./room";
 
 type Pt = { x: number; y: number };
@@ -79,52 +82,26 @@ export function stationLabel(kind: StationKind): string {
   return LOOK[kind].label;
 }
 
-/** Station placeholder at room-local tile coords, offset by room origin. */
-export function drawStation(s: Station, ox: number, oy: number): Graphics {
-  const g = new Graphics();
-  const L = LOOK[s.kind];
-  if (s.kind === "door") {
-    diamond(g, ox + s.x, oy + s.y, s.w, s.h, L.top);
-  } else {
-    isoBox(g, ox + s.x, oy + s.y, s.w, s.h, s.z * TILE_H, L.top, L.left, L.right);
-    if (s.kind === "desk") {
-      // monitor on the desk
-      isoBox(g, ox + s.x, oy + s.y, 0.5, 0.5, s.z * TILE_H + 8, C.ink, C.navy, C.ink);
-    }
-  }
+/** Station sprite at room-local tile coords, offset by room origin. `frame`: 0/1 (screens, LEDs). */
+export function drawStation(
+  s: Station,
+  ox: number,
+  oy: number,
+  frame = 0,
+  g = new Graphics(),
+): Graphics {
+  g.clear();
+  const p = toScreen(ox + s.x, oy + s.y);
+  if (!put(g, `st_${s.kind}_${frame}`, p.x, p.y)) put(g, `st_${s.kind}_0`, p.x, p.y);
   g.label = `station:${s.id}`;
   return g;
 }
 
-/** Floor, two back walls and a window. Drawn beneath all objects. */
-export function drawRoomShell(
-  ox: number,
-  oy: number,
-  floorA: number,
-  floorB: number,
-  wall: number,
-): Graphics {
+/** Floor, two back walls, window, clock and poster (one sprite). Drawn beneath all objects. */
+export function drawRoomShell(ox: number, oy: number): Graphics {
   const g = new Graphics();
-  for (let x = 0; x < ROOM_W; x++)
-    for (let y = 0; y < ROOM_H; y++)
-      diamond(g, ox + x, oy + y, 1, 1, (x + y) % 2 === 0 ? floorA : floorB);
-  const wh = WALL_TILES * TILE_H;
-  const o = toScreen(ox, oy);
-  const right = toScreen(ox + ROOM_W, oy);
-  const left = toScreen(ox, oy + ROOM_H);
-  // left-back wall (x = ox), lighter
-  g.poly(flat([up(o, wh), up(left, wh), left, o])).fill(wall);
-  // right-back wall (y = oy), darker
-  g.poly(flat([up(o, wh), up(right, wh), right, o])).fill(C.slate);
-  // window on the right wall above the telescope
-  const w0 = toScreen(ox + 1, oy);
-  const w1 = toScreen(ox + 2, oy);
-  g.poly(flat([up(w0, wh - 10), up(w1, wh - 10), up(w1, 14), up(w0, 14)])).fill(C.sky);
-  // wall top edge
-  g.poly(flat([up(left, wh), up(o, wh), up(right, wh)]), false).stroke({
-    width: 1,
-    color: C.outline,
-  });
+  const p = toScreen(ox, oy);
+  put(g, "room_shell", p.x, p.y);
   return g;
 }
 
@@ -145,12 +122,28 @@ export function roomPlate(name: string, ox: number, oy: number, color: number): 
   return c;
 }
 
-/** Base corridor floor for the whole building + lobby area. */
+/** Lobby carpet (rows < lobbyH) and corridor stone tiles under the whole building. */
 export function drawBuildingFloor(w: number, h: number, lobbyH: number): Graphics {
   const g = new Graphics();
-  diamond(g, -1, -1, w + 2, h + 2, C.ink);
-  diamond(g, 0, 0, w, lobbyH, C.navy);
+  for (let y = -1; y <= h; y++)
+    for (let x = -1; x <= w; x++) {
+      const p = toScreen(x, y);
+      const lobby = y >= 0 && y < lobbyH && x >= 0 && x < w;
+      put(g, lobby ? ((x + y) % 2 ? "tile_lobby2" : "tile_lobby") : "tile_corridor", p.x, p.y);
+    }
   return g;
+}
+
+/** Lobby / corridor decoration sprites at tile corners (static). */
+export function drawDecor(items: readonly { name: string; x: number; y: number }[]): Graphics[] {
+  return items.map((d) => {
+    const g = new Graphics();
+    // Blender renders (bl_*) are pivoted at their tile's centre, drawn sprites at its back corner
+    const p = d.name.startsWith("bl_") ? toScreen(d.x + 0.5, d.y + 0.5) : toScreen(d.x, d.y);
+    put(g, d.name, p.x, p.y);
+    g.label = `decor:${d.name}`;
+    return g;
+  });
 }
 
 export function lobbySign(w: number): Container {
@@ -234,31 +227,15 @@ export function drawAgentLabel(g: Graphics, name: string) {
   drawText(g, t, x0 + 2, -LINE_H - 1, C.ink);
 }
 
-/** Report sheet left on the desk by a finished subagent (5×6 px), drawn around (0, 0). */
 export function drawPaper(g: Graphics) {
   g.clear();
-  g.rect(-3, -4, 7, 8).fill(C.outline);
-  g.rect(-2, -3, 5, 6).fill(C.white);
-  g.rect(-1, -2, 3, 1).fill(C.steel);
-  g.rect(-1, 0, 3, 1).fill(C.steel);
-  g.rect(-1, 2, 2, 1).fill(C.steel);
+  put(g, "paper");
 }
 
-/** Context bin (§5.7.6), feet at (0, 0): 5 fill levels (0–4); level 4 overflows. */
+/** Context bin (§5.7.6), feet at (0, 0): fill levels 0–3, level 4 overflows (and trembles). */
 export function drawBin(g: Graphics, level: number, jitter: number) {
   g.clear();
-  const j = level >= 4 ? jitter : 0;
-  g.rect(-4, -9, 9, 10).fill(C.outline);
-  g.rect(-3, -8, 7, 8).fill(C.steel);
-  g.rect(-3, -8, 7, 1).fill(C.slate);
-  // paper inside: rows from the bottom
-  const rows = Math.min(7, Math.round((level / 4) * 7));
-  for (let i = 0; i < rows; i++) g.rect(-2, -1 - i, 5, 1).fill(i % 2 ? C.white : C.sand);
-  if (level >= 4) {
-    g.rect(-4 + j, -12, 3, 3).fill(C.white);
-    g.rect(1 - j, -13, 3, 4).fill(C.sand);
-    g.rect(-1, -11 + j, 2, 2).fill(C.white);
-  }
+  put(g, level >= 4 ? "bin_5" : `bin_${Math.max(0, level)}`, level >= 4 ? jitter : 0, 0);
 }
 
 /** Pixel board on the room's back wall (§8): today's tokens, e.g. "1.2M". Bottom-centre at (0, 0). */
@@ -276,14 +253,15 @@ export function drawTokenBoard(g: Graphics, text: string) {
 
 type Rect = [number, number, number, number, number]; // x, y, w, h, color
 
-/** Draw rects sheared onto the left back wall (2:1 slope: up 1 px every 2 px to the right). */
-function shearLeftWall(g: Graphics, rects: Rect[]) {
-  for (const [x, y, w, h, color] of rects)
-    for (let c = x; c < x + w; c++) g.rect(c, y - Math.floor(c / 2), 1, h).fill(color);
-}
-
+/** Text as rects. */
 function textRects(text: string, x: number, y: number, color: number): Rect[] {
-  return textRuns(text).map(([rx, ry, w]) => [x + rx, y + ry, w, 1, color]);
+  const out: Rect[] = [];
+  let cx = x;
+  for (const ch of text) {
+    for (const [rx, ry, w] of textRuns(ch)) out.push([cx + rx, y + ry, w, 1, color]);
+    cx += measure(ch) + 1;
+  }
+  return out;
 }
 
 export const PROJECT_BOARD_W = 58;
@@ -333,30 +311,16 @@ export function drawProjectBoard(
     r.push([1, y, 1, LINE_H, C.rust]); // git-orange edge
     r.push(...textRects(text, 4, y, git.dirty ? C.yellow : C.white));
   }
-  shearLeftWall(g, r);
+  // a flat sign hung on the wall (like the token board): sheared text breaks glyphs at 1×–4×
+  const lift = Math.floor(w / 4);
+  for (const [x, y, rw, h, color] of r) g.rect(x, y - lift, rw, h).fill(color);
 }
 
-/** Newspaper stand in the lobby (§5.7.7). Feet at (0, 0). */
+/** Newspaper stand; origin = centre of its tile. */
 export function drawNewsStand(g: Graphics) {
   g.clear();
-  g.rect(-9, -16, 18, 17).fill(C.outline);
-  g.rect(-8, -15, 16, 15).fill(C.wood);
-  g.rect(-8, -15, 16, 2).fill(C.woodDark);
-  // folded papers on the rack
-  g.rect(-6, -12, 6, 7).fill(C.white);
-  g.rect(-6, -12, 6, 1).fill(C.ink);
-  g.rect(-5, -10, 4, 1).fill(C.steel);
-  g.rect(-5, -8, 4, 1).fill(C.steel);
-  g.rect(1, -11, 5, 6).fill(C.sand);
-  g.rect(1, -11, 5, 1).fill(C.ink);
-  g.rect(2, -9, 3, 1).fill(C.steel);
-  // sign
-  g.rect(-10, -22, 20, 7).fill(C.outline);
-  g.rect(-9, -21, 18, 5).fill(C.yellow);
-  g.rect(-7, -19, 14, 1).fill(C.ink);
+  put(g, "news_stand", 0, -HALF_H);
 }
-
-const CONFETTI = [C.yellow, C.pink, C.sky, C.green, C.white, C.rust];
 
 /** Small falling paper confetti, `t` ms after start, around (0, 0) within `spread` px. */
 export function drawConfetti(g: Graphics, t: number, n: number, spread: number, fall: number) {
@@ -370,36 +334,19 @@ export function drawConfetti(g: Graphics, t: number, n: number, spread: number, 
     if (y > 4) continue;
     const sway = Math.round(Math.sin((tt + i * 90) / 160) * 2);
     const flip = Math.floor(tt / 120 + i) % 2;
-    g.rect(x0 + sway, y, flip ? 2 : 1, flip ? 1 : 2).fill(CONFETTI[i % CONFETTI.length]);
+    put(g, `confetti_${(i + flip * 2) % 4}`, x0 + sway, y);
   }
 }
 
 /** Desk bell, swinging while it rings. Feet at (0, 0). */
 export function drawBell(g: Graphics, t: number) {
-  const s = t < 1400 ? (Math.floor(t / 110) % 2 ? 1 : -1) : 0;
-  g.rect(-3 + s, -6, 7, 1).fill(C.outline);
-  g.rect(-2 + s, -9, 5, 3).fill(C.yellow);
-  g.rect(-1 + s, -10, 3, 1).fill(C.yellow);
-  g.rect(0 + s, -11, 1, 1).fill(C.outline);
-  g.rect(-3, -5, 7, 2).fill(C.woodDark);
-  if (s !== 0) {
-    g.rect(-6, -11, 1, 2).fill(C.white);
-    g.rect(6, -11, 1, 2).fill(C.white);
-  }
+  put(g, `bell_${t < 1400 ? Math.floor(t / 110) % 4 : 0}`);
 }
 
-/** Rocket rising `rise` px above its pad, flame flickering. Origin = pad. */
+/** Rocket rising `rise` px above its pad, flame flickering, smoke puffs. Origin = pad. */
 export function drawRocket(g: Graphics, t: number, rise: number) {
   const y = -Math.round(rise);
-  const fl = Math.floor(t / 90) % 2;
-  g.rect(-2, y - 14, 5, 12).fill(C.white);
-  g.rect(-1, y - 16, 3, 2).fill(C.white);
-  g.rect(0, y - 17, 1, 1).fill(C.rust);
-  g.rect(-1, y - 11, 3, 3).fill(C.sky);
-  g.rect(-4, y - 5, 2, 4).fill(C.rust);
-  g.rect(3, y - 5, 2, 4).fill(C.rust);
-  g.rect(-1, y - 2, 3, 2 + fl).fill(C.yellow);
-  g.rect(0, y, 1, 2 + fl * 2).fill(C.rust);
+  put(g, `rocket_${Math.floor(t / 90) % 2}`, 0, y);
   for (let i = 0; i < 4; i++) g.rect(((i * 5) % 7) - 3, y + 4 + i * 3, 1, 1).fill(C.steel);
 }
 
@@ -431,102 +378,67 @@ export { HALF_W };
 
 // ---------- Faz 9: the cat, the trophy case, level plaques ----------
 
-/** Tabby cat, ~12×9 px, feet at (0, 0). `frame` alternates for walking / breathing. */
+/** Office cat sprite, feet at (0, 0). Uneasy: puffed up; petted: purring. */
 export function drawCat(
   g: Graphics,
   anim: "walk" | "sit" | "sleep" | "hide" | "jump" | "rub",
   frame: number,
   dir: "left" | "right",
   mood: "sakin" | "meşgul" | "tedirgin",
+  purring = false,
 ) {
   g.clear();
-  const s = dir === "right" ? 1 : -1;
-  const px = (x: number, y: number, w: number, h: number, c: number) =>
-    g.rect(s > 0 ? x : -x - w, y, w, h).fill(c);
-  const fur = C.orange;
-  const dark = C.rust;
-  const puffed = mood === "tedirgin";
-  if (anim === "sleep") {
-    // curled loaf, tail around, slow breathing
-    const b = frame % 2;
-    px(-6, -5 - b, 12, 5 + b, C.outline);
-    px(-5, -4 - b, 10, 4 + b, fur);
-    px(-3, -4 - b, 1, 3, dark);
-    px(0, -4 - b, 1, 3, dark);
-    px(3, -5 - b, 3, 3, fur); // head tucked
-    px(3, -6 - b, 1, 1, C.outline);
-    px(5, -6 - b, 1, 1, C.outline);
-    px(-6, -1, 8, 1, dark); // tail
-    return;
-  }
-  if (anim === "hide") {
-    // only two eyes and the ears in the dark under the desk
-    px(-3, -5, 7, 4, C.night);
-    px(-2, -4, 1, 1, C.yellow);
-    px(1, -4, 1, 1, C.yellow);
-    px(-3, -6, 1, 1, fur);
-    px(3, -6, 1, 1, fur);
-    return;
-  }
-  const lift = anim === "jump" ? -6 : 0;
-  const tall = anim === "sit" ? 2 : 0;
-  const p = puffed ? 1 : 0;
-  // body
-  px(-6 - p, -6 + lift - tall - p, 10 + 2 * p, 4 + tall + 2 * p, C.outline);
-  px(-5 - p, -5 + lift - tall - p, 8 + 2 * p, 2 + tall + 2 * p, fur);
-  px(-3, -5 + lift - tall - p, 1, 2, dark);
-  px(-1, -5 + lift - tall - p, 1, 2, dark);
-  // legs
-  const step = anim === "walk" ? frame % 2 : 0;
-  if (anim !== "sit") {
-    px(-5, -2 + lift, 1, 2 - step, C.outline);
-    px(2, -2 + lift, 1, 2 - (1 - step), C.outline);
-  } else px(-5, -1, 9, 1, C.outline);
-  // head
-  px(2, -9 + lift - tall, 5, 5, C.outline);
-  px(3, -8 + lift - tall, 3, 3, fur);
-  px(2, -10 + lift - tall, 1, 1, C.outline);
-  px(6, -10 + lift - tall, 1, 1, C.outline);
-  px(5, -7 + lift - tall, 1, 1, C.outline); // eye
-  // tail: up when happy, puffed when uneasy, swishing while rubbing
-  const swish = anim === "rub" ? frame % 2 : 0;
-  if (puffed) px(-8, -9 + lift, 2, 5, C.outline);
-  else px(-7 - swish, -8 + lift - tall, 1, 4, C.outline);
+  const a =
+    purring && anim === "sit" ? "purr" : mood === "tedirgin" && anim === "sit" ? "puff" : anim;
+  const n = a === "walk" ? 4 : 2;
+  put(g, `cat_${a}_${frame % n}`);
+  g.scale.x = dir === "right" ? 1 : -1;
 }
 
 /** A tiny heart floating up `t` ms after a pet. */
 export function drawHeart(g: Graphics, t: number) {
-  const y = -14 - Math.floor(t / 150);
-  g.rect(-2, y, 2, 1).fill(C.red);
-  g.rect(1, y, 2, 1).fill(C.red);
-  g.rect(-3, y + 1, 7, 2).fill(C.red);
-  g.rect(-2, y + 3, 5, 1).fill(C.red);
-  g.rect(-1, y + 4, 3, 1).fill(C.red);
-  g.rect(0, y + 5, 1, 1).fill(C.red);
+  put(g, "heart", 0, -14 - Math.floor(t / 150));
 }
 
-/** Trophy case in the lobby: the achievements room opens from here. */
+/** Trophy case in the lobby (origin = centre of its tile): a cup per earned badge, level plate. */
 export function drawTrophyCase(g: Graphics, earned: number, level: number) {
   g.clear();
-  g.rect(-10, -24, 20, 25).fill(C.outline);
-  g.rect(-9, -23, 18, 23).fill(C.woodDark);
-  g.rect(-8, -22, 16, 9).fill(C.navy);
-  g.rect(-8, -11, 16, 9).fill(C.navy);
-  // a cup per earned badge (up to 6 visible)
-  for (let i = 0; i < Math.min(6, earned); i++) {
-    const x = -7 + (i % 3) * 5;
-    const y = i < 3 ? -20 : -9;
-    g.rect(x, y, 3, 3).fill(C.yellow);
-    g.rect(x + 1, y + 3, 1, 2).fill(C.amber);
-    g.rect(x, y + 5, 3, 1).fill(C.amber);
+  put(g, "trophy_case", 0, -HALF_H);
+  // the glass front is the +y face at Y = 10 (world units); cups stand on three shelves
+  const rel = (X: number, Z: number) => ({ x: X - 10, y: Math.round((X + 10) / 2 - Z) - HALF_H });
+  for (let i = 0; i < Math.min(9, earned); i++) {
+    const q = rel(4 + (i % 3) * 3, 4 + Math.floor(i / 3) * 9);
+    put(g, "cup", q.x, q.y);
   }
-  // level plate on top
   const txt = `SV.${level}`;
   const w = measure(txt) + 4;
-  g.rect(-Math.ceil(w / 2), -26 - LINE_H, w, LINE_H + 3).fill(C.outline);
-  g.rect(-Math.ceil(w / 2) + 1, -25 - LINE_H, w - 2, LINE_H + 1).fill(C.yellow);
-  drawText(g, txt, -Math.ceil(w / 2) + 2, -24 - LINE_H, C.ink);
+  const top = rel(7, 40);
+  g.rect(top.x - Math.ceil(w / 2), top.y - LINE_H, w, LINE_H + 3).fill(C.outline);
+  g.rect(top.x - Math.ceil(w / 2) + 1, top.y - LINE_H + 1, w - 2, LINE_H + 1).fill(C.yellow);
+  drawText(g, txt, top.x - Math.ceil(w / 2) + 2, top.y - LINE_H + 2, C.ink);
 }
+
+/** Character sprite (§5.4): per-session colours, own small sprite for subagents. */
+export function drawCharacter(
+  g: Graphics,
+  look: Look,
+  anim: Anim,
+  frame: number,
+  dir: Dir,
+  small = false,
+) {
+  g.clear();
+  const back = dir === "NE" || dir === "NW";
+  const s = charSprite(
+    look,
+    `${small ? "sub" : "char"}_${anim}_${back ? "back" : "front"}_${frame}`,
+  );
+  if (s) g.texture(s.tex, 0xffffff, -s.px, -s.py, s.w, s.h);
+  g.scale.x = dir === "SW" || dir === "NW" ? -1 : 1;
+}
+
+/** Atlas frame lookup (tests / QA). */
+export const hasSprite = (name: string) => spr(name) !== undefined;
 
 /** "SV. 7" plaque by a room's door. */
 export function drawLevelPlaque(g: Graphics, level: number) {

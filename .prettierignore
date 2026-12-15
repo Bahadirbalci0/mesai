@@ -6,3 +6,4 @@ tests/fixtures
 docs
 *.md
 .claude
+src/assets/sprites/*.json
