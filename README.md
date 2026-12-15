@@ -1,0 +1,65 @@
+# Ajan Ofisi
+
+Bilgisayarındaki tüm Claude Code oturumlarını izometrik, pixel-art bir ofiste canlı gösteren Windows masaüstü uygulaması. Her proje bir oda, her oturum bir karakter: dosya okuyunca kitaplığa, test çalıştırınca test tezgâhına yürür; onay isteyince el kaldırır, alt ajanlar küçük çalışanlar olarak gelir, iş bitince rapor kağıdı bırakır.
+
+Her şey yerel çalışır: dış servis, hesap veya ücretli API yok.
+
+![Bina](docs/ekran/bina.png)
+
+| Oda | Alt ajanlar |
+|---|---|
+| ![Oda](docs/ekran/oda.png) | ![Alt ajanlar](docs/ekran/alt-ajanlar.png) |
+| **Başarımlar** | **Kullanım** |
+| ![Başarımlar](docs/ekran/basarimlar.png) | ![Kullanım](docs/ekran/kullanim.png) |
+
+## Neler var
+
+- **Canlı ofis:** projeler oda, oturumlar karakter. Karakterler yaptıkları işe göre istasyona yürür (kitaplık, arama dolabı, beyaz tahta, test tezgâhı, sunucu, büyük ekran…), durum balonları Türkçe.
+- **Seni bekleyenler:** onay isteyen oturumlar listede, Windows bildirimi, kırmızı vinyet; kamera o odaya kayar.
+- **Alt ajanlar:** her subagent küçük bir karakter; fareyle patronun üstüne gelince ekip çizgileri, bitince masaya rapor kağıdı.
+- **Takılı ajan uyarısı:** uzun süren araç çağrısı, cevapsız istek, hata serisi (eşikler ayarlanabilir).
+- **Kullanım raporu:** gün / 7 / 30 gün token, proje tablosu, ısı haritası; odalarda bugünün token panosu ve bağlam çöp kutusu.
+- **Proje panoları:** `ILERLEME.md`'den faz durumu ve git dalı; commit'te zil, push'ta roket, faz bitince kutlama.
+- **Ofis Gazetesi:** her gün 23:00'te o günün özeti, arşiviyle.
+- **Kedi, sohbet, XP ve 20 rozet**, 3 ses paketi (varsayılan olarak yalnızca onay sesi açık).
+- **Arşiv katı:** 14 gündür (ayarlanabilir) boş odalar Arşiv katına iner; lobideki asansörle gidip gelinir.
+- **Mini pencere:** her zaman üstte duran küçük ofis penceresi (`Ctrl+Alt+O`).
+
+## Kurulum
+
+1. `Ajan Ofisi_<sürüm>_x64-setup.exe` kurulum dosyasını çalıştır (`pnpm tauri build` ile `src-tauri/target/release/bundle/nsis/` altında üretilir) (yönetici izni gerekmez, kullanıcı klasörüne kurulur). İstersen `.msi` de var.
+2. Uygulamayı aç, **⚙ Ayarlar → Bağlantı → Hook'ları kur…** de. Ajan Ofisi `~/.claude/settings.json` dosyasında yapacağı değişikliği önce gösterir, onaylarsan **yedek alıp** yazar; diğer ayarlarına dokunmaz.
+3. Açık Claude Code oturumlarını yeniden başlat (yeni oturumlar olayları göndermeye başlar). Hook'lar olmadan da çalışır: oturumlar `~/.claude/projects` altındaki kayıtlardan birkaç saniye gecikmeyle görünür.
+
+Windows 10'da WebView2 yoksa kurulum onu Microsoft'tan indirir (Windows 11'de hazır gelir).
+
+### Gizlilik ve güvenlik
+
+- Hook sunucusu yalnızca `127.0.0.1`'i dinler ve her istekte rastgele bir token ister.
+- Hook zaman aşımı 2 sn. "Kapanınca hook'ları kaldır" seçeneği (varsayılan açık) uygulama kapalıyken Claude Code'un hiç beklememesini sağlar.
+- Prompt metinleri yalnızca bu bilgisayardaki SQLite veritabanında tutulur; olaylar 30 gün sonra silinir. Ayarlar'dan prompt metinlerini gizleyebilirsin.
+
+## Geliştirme
+
+Gerekenler: Node 20+, pnpm, Rust (stable), Windows'ta WebView2.
+
+```powershell
+pnpm install
+pnpm tauri dev
+```
+
+| Komut | İş |
+|---|---|
+| `pnpm dev` | yalnızca arayüz, tarayıcıda (replay modu için) |
+| `pnpm test` | Vitest birim testleri |
+| `pnpm exec playwright test` | uçtan uca testler (replay modunda) |
+| `cargo test` (`src-tauri/`) | Rust testleri |
+| `pnpm exec playwright test --config tests/perf/playwright.perf.config.ts` | 30 karakter performans ölçümü |
+| `pnpm tauri build` | NSIS + MSI kurulum dosyaları (`src-tauri/target/release/bundle/`) |
+| `python tools/sprites/build.py` | sprite atlaslarını yeniden üretir ([tools/sprites](tools/sprites/README.md)) |
+
+**Replay modu:** `http://localhost:1420/?replay=demo` kayıtlı olayları oynatır, `&freeze=12` 12. saniyede durdurur. Görsel testler ve ekran görüntüleri bununla alınır.
+
+**Sessiz geliştirme:** `AJAN_OFISI_QUIET=1 pnpm tauri dev --no-watch` uygulamayı pencere açmadan tepside başlatır.
+
+Belgeler: [proje dokümanı](docs/PROJE_DOKUMANI.md), [ilerleme](docs/ILERLEME.md), [kararlar](docs/KARARLAR.md).

@@ -31,6 +31,11 @@ export function visibleRooms<T extends RoomInfo>(rooms: T[], now: number, days =
   return rooms.filter((r) => now - r.lastActivity <= days * 86_400_000);
 }
 
+/** The rooms on the Archive floor: idle for longer than `days`. */
+export function archivedRooms<T extends RoomInfo>(rooms: T[], now: number, days = 14): T[] {
+  return rooms.filter((r) => now - r.lastActivity > days * 86_400_000);
+}
+
 export type Decor = { name: string; x: number; y: number; tiles: [number, number][] };
 
 /** Lobby furniture and corridor plants (Faz 10). `tiles`: what the cat cannot walk through. */
@@ -39,15 +44,16 @@ export function lobbyDecor(w: number): Decor[] {
     { name: "plant_big", x: 0, y: 0, tiles: [[0, 0]] },
     {
       name: "reception",
-      x: 3,
+      x: 5,
       y: 0,
       tiles: [
-        [3, 0],
-        [4, 0],
         [5, 0],
+        [6, 0],
+        [7, 0],
       ],
     },
     { name: "water_cooler_0", x: 1, y: 0, tiles: [[1, 0]] },
+
     {
       name: "sofa",
       x: 0,

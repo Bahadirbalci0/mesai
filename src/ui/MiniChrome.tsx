@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import type { OfficeScene } from "../game/scene";
-import { getPref, setPref } from "../prefs";
+import { getPref, onPrefChange, setPref } from "../prefs";
 import { useLive } from "../store/live";
 import { useOffice } from "../store/office";
 
@@ -29,6 +29,12 @@ export function MiniChrome({
     void getPref("ui_mini_mode", "auto").then((m) => setModeState(m as Mode));
     void getPref("ui_mini_room", "").then(setFixed);
     void getPref("ui_mini_opacity", "100").then((v) => setOpacityState(Number(v) || 100));
+    // changed from the main window's settings
+    return onPrefChange(({ key, value }) => {
+      if (key === "ui_mini_mode") setModeState(value as Mode);
+      if (key === "ui_mini_room") setFixed(value);
+      if (key === "ui_mini_opacity") setOpacityState(Number(value) || 100);
+    });
   }, []);
 
   const setMode = (m: Mode, room?: string) => {

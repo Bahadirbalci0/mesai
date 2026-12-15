@@ -46,3 +46,10 @@ strip = true
 http-body-util = "0.1.5"
 tempfile = "3.27.0"
 tower = { version = "0.5.3", features = ["util"] }
+
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-autostart = "2"
+
+[target."cfg(windows)".dependencies]
+webview2-com = "0.39.1"
+windows-core = "0.62"

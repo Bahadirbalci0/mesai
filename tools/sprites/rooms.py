@@ -196,3 +196,32 @@ def basket(frame=0):
         k.px(*k.face_left(i, 15, 0, 0, 2), c("woodDark"))
         k.px(*k.face_right(15, i, 0, 0, 3), c("tan"))
     return k
+
+
+def elevator(frame=0):
+    """Elevator to the Archive floor, against the lobby's back edge (2 tiles wide).
+    frame 0: doors closed, ▼ lit; frame 1: doors open (on the archive floor, ▲ lit)."""
+    k = Canvas(52, 76, 12, 54)
+    k.box(0, 0, 0, 32, 6, 46, "darkmetal")  # shaft frame
+    # door opening on the +y face
+    if frame:
+        a, b = k.face_left(5, 6, 0, 0, 0), k.face_left(5, 6, 0, 22, 36)
+        k.poly([k.face_left(5, 6, 0, 0, 0), k.face_left(5, 6, 0, 22, 0), k.face_left(5, 6, 0, 22, 36), k.face_left(5, 6, 0, 0, 36)], c("night"))
+        k.poly([k.face_left(5, 6, 0, 0, 0), k.face_left(5, 6, 0, 3, 0), k.face_left(5, 6, 0, 3, 36), k.face_left(5, 6, 0, 0, 36)], c("silver"))
+        k.poly([k.face_left(5, 6, 0, 19, 0), k.face_left(5, 6, 0, 22, 0), k.face_left(5, 6, 0, 22, 36), k.face_left(5, 6, 0, 19, 36)], c("steel"))
+        p = k.face_left(5, 6, 0, 8, 2)
+        k.rect(p[0], p[1] - 2, 6, 1, c("amber"))  # warm light on the cabin floor
+    else:
+        for u0, col in ((0, "silver"), (11, "steel")):
+            k.poly([k.face_left(5, 6, 0, u0, 0), k.face_left(5, 6, 0, u0 + 11, 0), k.face_left(5, 6, 0, u0 + 11, 36), k.face_left(5, 6, 0, u0, 36)], c(col))
+        k.line([k.face_left(5, 6, 0, 11, 0), k.face_left(5, 6, 0, 11, 36)], c("slate"))
+        k.line([k.face_left(5, 6, 0, 2, 34), k.face_left(5, 6, 0, 9, 34)], c("white"))  # light from the top left
+    # floor indicator above the door
+    p = k.face_left(12, 6, 0, 0, 41)
+    k.rect(p[0], p[1] - 1, 8, 4, c("ink"))
+    k.px(p[0] + 2, p[1] + (0 if frame else 1), c("yellow" if not frame else "slate"))
+    k.px(p[0] + 5, p[1] + 1, c("green" if frame else "slate"))
+    # call button
+    p = k.face_left(28, 6, 0, 0, 18)
+    k.rect(p[0], p[1], 2, 3, c("amber"))
+    return k

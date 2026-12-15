@@ -13,7 +13,7 @@ import { frameAt, lookFor } from "./characterArt";
 import { formatTokens } from "../format";
 import type { Board, Celebration } from "../boards";
 import { ambientTint, nightFactor, roomLightsOn } from "./daynight";
-import { CatSim, TROPHY } from "./cat";
+import { CatSim, ELEVATOR, TROPHY } from "./cat";
 import { footprintDepth, toScreen, toTile, WALL_TILES, TILE_H } from "./iso";
 import { C, hashColor } from "./palette";
 import { ellipsize, measure } from "./pixelFont";
@@ -40,13 +40,15 @@ import {
   drawRoomShell,
   drawStation,
   lobbySign,
+  drawElevator,
   roomPlate,
 } from "./art";
 import { ROOM_H, ROOM_W, STATIONS } from "./room";
 import { binTile } from "./sim";
 import type { CharacterSim } from "./sim";
 
-export type SceneRoom = RoomInfo & { activeSessions: number };
+/** `color`: the user's room colour (Ayarlar → Odalar); otherwise one from the room id. */
+export type SceneRoom = RoomInfo & { activeSessions: number; color?: number };
 /** Subagent name tags: neighbours alternate between two heights so tags never overlap. */
 const LABEL_H = 13;
 const labelOffset = (level: number) => 16 + level * LABEL_H;
@@ -58,6 +60,7 @@ export type Selection =
   | { type: "board"; projectId: string }
   | { type: "gazette" }
   | { type: "trophies" }
+  | { type: "elevator" }
   | { type: "cat" }
   | null;
 
@@ -120,6 +123,12 @@ export class OfficeScene {
   private catDrawn = "";
   private heartAt = -Infinity;
   private trophy: Graphics | null = null;
+  private elevatorG: Graphics | null = null;
+  /** Showing the Archive floor (rooms idle for longer than the archive period). */
+  archiveFloor = false;
+  /** Rooms waiting on the Archive floor (for the elevator tooltip). */
+  archivedCount = 0;
+  private roomColor = new Map<string, number | undefined>();
   private levels: { global: number; earned: number; projects: Map<string, number> } = {
     global: 1,
     earned: 0,
@@ -132,15 +141,21 @@ export class OfficeScene {
   /** Tooltip for things under the mouse that are not characters (bin). */
   onTooltip: ((text: string | null, x: number, y: number) => void) | null = null;
   /** 0 = every animation frame; otherwise a frame budget in ms (mini window: 66 ≈ 15 fps). */
-  frameMs = 0;
+  /** Minimum ms between animation frames. The simulation steps every 50 ms, so drawing faster
+   *  than 20 fps only burns CPU (§12 idle budget); the mini window uses 66. */
+  frameMs = 50;
+  /** Window hidden (tray) or minimised: draw nothing until it is visible again. */
+  private paused = false;
   onSelect: ((sel: Selection) => void) | null = null;
   /** Last time the user touched the scene (drag, wheel, click, keys). */
   lastInteraction = 0;
   private loopOn = false;
   private wakeTimer = 0;
-  /** Viewport size in CSS pixels (the host element). The canvas itself is only 1/zoom of it. */
+  /** Viewport size in device pixels (host element × devicePixelRatio). The scene works in device
+   *  pixels so the integer zoom is integer on the screen too (e.g. 125 % Windows scaling). */
   private viewW = 1;
   private viewH = 1;
+  private dpr = 1;
 
   constructor(readonly app: Application) {
     this.world.addChild(this.floorLayer, this.objectLayer, this.overlayLayer);
@@ -150,8 +165,9 @@ export class OfficeScene {
     this.cat.onMeow = () => this.onCat?.("meow");
     const host = app.canvas.parentElement!;
     const onResize = () => {
-      this.viewW = host.clientWidth;
-      this.viewH = host.clientHeight;
+      this.dpr = window.devicePixelRatio || 1;
+      this.viewW = Math.round(host.clientWidth * this.dpr);
+      this.viewH = Math.round(host.clientHeight * this.dpr);
       if (!this.userTouchedCamera) this.focusBuilding();
       this.requestRender();
     };
@@ -183,10 +199,15 @@ export class OfficeScene {
     return this.placed;
   }
 
-  setRooms(rooms: SceneRoom[]) {
-    const k = (list: RoomInfo[]) => list.map((r) => `${r.id}:${r.name}`).join("|");
-    const changed = k(layoutBuilding(rooms)) !== k(this.placed);
+  setRooms(rooms: SceneRoom[], archiveFloor = this.archiveFloor) {
+    const k = (list: (RoomInfo & { color?: number })[]) =>
+      list.map((r) => `${r.id}:${r.name}:${r.color ?? ""}`).join("|");
+    const colorOf = new Map(rooms.map((r) => [r.id, r.color]));
+    const placedKey = k(this.placed.map((p) => ({ ...p, color: this.roomColor.get(p.id) })));
+    const changed = k(layoutBuilding(rooms)) !== placedKey || archiveFloor !== this.archiveFloor;
     this.rooms = rooms;
+    this.archiveFloor = archiveFloor;
+    this.roomColor = colorOf;
     if (changed) this.rebuild();
     this.applyDayNight();
   }
@@ -212,7 +233,14 @@ export class OfficeScene {
     this.placed = layoutBuilding(this.rooms);
     const size = buildingSize(Math.max(1, this.placed.length));
     this.floorLayer.addChild(drawBuildingFloor(size.w, size.h, LOBBY_H));
-    this.overlayLayer.addChild(lobbySign(size.w));
+    this.overlayLayer.addChild(lobbySign(size.w, this.archiveFloor));
+    this.elevatorG = new Graphics();
+    this.elevatorG.label = "elevator";
+    drawElevator(this.elevatorG, this.archiveFloor);
+    const ep = toScreen(ELEVATOR.x, ELEVATOR.y);
+    this.elevatorG.position.set(Math.round(ep.x), Math.round(ep.y));
+    this.elevatorG.zIndex = (ELEVATOR.x + ELEVATOR.y + 2) * 100;
+    this.objectLayer.addChild(this.elevatorG);
     this.stand = new Graphics();
     this.stand.label = "gazette-stand";
     drawNewsStand(this.stand);
@@ -243,7 +271,7 @@ export class OfficeScene {
     this.catDrawn = "";
     this.plaques.clear();
     for (const r of this.placed) {
-      const tint = hashColor(r.id, ROOM_COLORS);
+      const tint = this.roomColor.get(r.id) ?? hashColor(r.id, ROOM_COLORS);
       const shell = drawRoomShell(r.ox, r.oy);
       shell.label = `room:${r.id}`;
       this.floorLayer.addChild(shell);
@@ -273,14 +301,14 @@ export class OfficeScene {
 
   /** Something happened (event, timer): run frames until nothing moves, then sleep. */
   wake() {
-    if (this.loopOn || !this.sim) return;
+    if (this.loopOn || !this.sim || this.paused) return;
     this.loopOn = true;
     requestAnimationFrame(this.frame);
   }
 
   private frame = () => {
     const sim = this.sim;
-    if (!sim) {
+    if (!sim || this.paused) {
       this.loopOn = false;
       return;
     }
@@ -886,6 +914,7 @@ export class OfficeScene {
     const wy = (py - this.cam.y) / this.cam.zoom;
     if (this.hit(this.stand, wx, wy)) return { type: "gazette" };
     if (this.hit(this.trophy, wx, wy)) return { type: "trophies" };
+    if (this.hit(this.elevatorG, wx, wy)) return { type: "elevator" };
     for (const [id, v] of this.boardViews)
       if (v.g.width > 0 && this.hit(v.g, wx, wy)) return { type: "board", projectId: id };
     return null;
@@ -894,6 +923,10 @@ export class OfficeScene {
   private boardTipAt(px: number, py: number): string | null {
     const s = this.wallThingAt(px, py);
     if (s?.type === "gazette") return "Ofis Gazetesi: okumak için tıkla";
+    if (s?.type === "elevator")
+      return this.archiveFloor
+        ? "Asansör: ofise dön"
+        : `Asansör: Arşiv katına in (${this.archivedCount} oda)`;
     if (s?.type !== "board") return null;
     const b = this.projectBoards.get(s.projectId);
     const parts: string[] = [];
@@ -1008,10 +1041,18 @@ export class OfficeScene {
     const id = this.charAt(px, py);
     this.setHover(id);
     if (!id && this.catAt(px, py)) {
-      this.onTooltip?.(`${this.catName} · ${this.cat.mood} (sevmek için tıkla)`, px, py);
+      this.onTooltip?.(
+        `${this.catName} · ${this.cat.mood} (sevmek için tıkla)`,
+        px / this.dpr,
+        py / this.dpr,
+      );
       return;
     }
-    this.onTooltip?.(id ? null : (this.binAt(px, py) ?? this.boardTipAt(px, py)), px, py);
+    this.onTooltip?.(
+      id ? null : (this.binAt(px, py) ?? this.boardTipAt(px, py)),
+      px / this.dpr,
+      py / this.dpr,
+    );
   }
 
   setHover(id: string | null) {
@@ -1130,9 +1171,10 @@ export class OfficeScene {
     const wy = Math.floor(y / zoom);
     this.world.position.set(wx, wy);
     const st = this.app.canvas.style;
-    st.width = `${bw * zoom}px`;
-    st.height = `${bh * zoom}px`;
-    st.transform = `translate(${x - wx * zoom}px, ${y - wy * zoom}px)`;
+    const d = this.dpr;
+    st.width = `${(bw * zoom) / d}px`;
+    st.height = `${(bh * zoom) / d}px`;
+    st.transform = `translate(${(x - wx * zoom) / d}px, ${(y - wy * zoom) / d}px)`;
     this.app.render();
   }
 
@@ -1170,8 +1212,19 @@ export class OfficeScene {
     );
   }
 
+  /** Stop / resume all drawing (the simulation catches up from its clock on resume). */
+  setPaused(p: boolean) {
+    if (p === this.paused) return;
+    this.paused = p;
+    window.clearTimeout(this.wakeTimer);
+    if (!p) {
+      this.wake();
+      this.requestRender();
+    }
+  }
+
   requestRender() {
-    if (this.renderQueued) return;
+    if (this.renderQueued || this.paused) return;
     this.renderQueued = true;
     requestAnimationFrame(() => {
       this.renderQueued = false;
@@ -1184,28 +1237,33 @@ export class OfficeScene {
     let drag: { x: number; y: number } | null = null;
     let downAt: { x: number; y: number } | null = null;
     const stamp = () => (this.lastInteraction = Date.now());
+    /** Pointer position inside the host, in device pixels. */
+    const at = (e: MouseEvent): [number, number] => {
+      const r = el.parentElement!.getBoundingClientRect();
+      return [(e.clientX - r.left) * this.dpr, (e.clientY - r.top) * this.dpr];
+    };
     const down = (e: PointerEvent) => {
       if (e.button !== 0) return;
       stamp();
-      drag = { x: e.clientX, y: e.clientY };
+      drag = { x: e.clientX * this.dpr, y: e.clientY * this.dpr };
       downAt = { x: e.clientX, y: e.clientY };
       el.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => {
       if (!drag) {
-        const r = el.parentElement!.getBoundingClientRect();
-        this.hoverAt(e.clientX - r.left, e.clientY - r.top);
+        this.hoverAt(...at(e));
         return;
       }
       this.userTouchedCamera = true;
-      this.setCamera(pan(this.cam, e.clientX - drag.x, e.clientY - drag.y));
-      drag = { x: e.clientX, y: e.clientY };
+      const nx = e.clientX * this.dpr;
+      const ny = e.clientY * this.dpr;
+      this.setCamera(pan(this.cam, nx - drag.x, ny - drag.y));
+      drag = { x: nx, y: ny };
     };
     const up = (e: PointerEvent) => {
       drag = null;
       if (downAt && Math.abs(e.clientX - downAt.x) + Math.abs(e.clientY - downAt.y) < 4) {
-        const r = el.parentElement!.getBoundingClientRect();
-        this.onSelect?.(this.pick(e.clientX - r.left, e.clientY - r.top));
+        this.onSelect?.(this.pick(...at(e)));
       }
       downAt = null;
     };
@@ -1213,14 +1271,10 @@ export class OfficeScene {
       e.preventDefault();
       stamp();
       this.userTouchedCamera = true;
-      const r = el.parentElement!.getBoundingClientRect();
-      this.setCamera(
-        zoomAt(this.cam, e.deltaY < 0 ? 1 : -1, e.clientX - r.left, e.clientY - r.top),
-      );
+      this.setCamera(zoomAt(this.cam, e.deltaY < 0 ? 1 : -1, ...at(e)));
     };
     const dbl = (e: MouseEvent) => {
-      const r = el.parentElement!.getBoundingClientRect();
-      const i = this.roomAtScreen(e.clientX - r.left, e.clientY - r.top);
+      const i = this.roomAtScreen(...at(e));
       if (i >= 0) {
         this.userTouchedCamera = true;
         this.focusRoom(i);

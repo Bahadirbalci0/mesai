@@ -575,3 +575,35 @@ canvas {
   gap: 2px 12px;
   margin: 6px 0;
 }
+
+/* settings tabs (Faz 11) */
+.settings .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 10px;
+}
+.settings .tabs button.on {
+  background: #3a4466;
+  border-color: #fee761;
+}
+.settings table.rooms td,
+.settings table.thresholds td {
+  padding: 2px 6px;
+}
+.settings table.thresholds input {
+  width: 64px;
+}
+.settings .swatches {
+  display: flex;
+  gap: 3px;
+}
+.settings .sw {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid #181425;
+}
+.settings .sw.on {
+  outline: 2px solid #fee761;
+}

@@ -27,20 +27,60 @@ fn set_setting(app: &AppHandle, key: &str, value: &str) {
 
 pub fn quiet_start() -> bool {
     std::env::var("AJAN_OFISI_QUIET").is_ok_and(|v| v == "1")
+        || std::env::args().any(|a| a == AUTOSTART_ARG)
 }
+
+/// Passed by the login item: start in the tray without showing a window.
+pub const AUTOSTART_ARG: &str = "--autostart";
 
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+        set_webview_visible(&w, true);
+        let _ = w.emit("main-visibility", true);
     }
+}
+
+/// Hide the main window to the tray; the page stops drawing until it is shown again (§12).
+fn hide_main(w: &tauri::WebviewWindow) {
+    let _ = w.hide();
+    set_webview_visible(w, false);
+    let _ = w.emit("main-visibility", false);
+}
+
+/// Tell WebView2 itself whether it is visible. Hiding only the window keeps Chromium painting
+/// and running timers at full rate; an invisible controller throttles them (idle CPU, §12).
+pub fn set_webview_visible(w: &tauri::WebviewWindow, visible: bool) {
+    #[cfg(windows)]
+    let _ = w.with_webview(move |pw| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2_19,
+        };
+        use windows_core::Interface;
+        let c = pw.controller();
+        let _ = c.SetIsVisible(visible);
+        // in the tray WebView2 may give memory back (§12 RAM budget)
+        if let Ok(core) = c.CoreWebView2()
+            && let Ok(w19) = core.cast::<ICoreWebView2_19>()
+        {
+            let _ = w19.SetMemoryUsageTargetLevel(if visible {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+            } else {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+            });
+        }
+    });
+    #[cfg(not(windows))]
+    let _ = (w, visible);
 }
 
 fn toggle_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         if w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false) {
-            let _ = w.hide();
+            hide_main(&w);
         } else {
             show_main(app);
         }
@@ -142,7 +182,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
         main.on_window_event(move |ev| {
             if let WindowEvent::CloseRequested { api, .. } = ev {
                 api.prevent_close();
-                let _ = m.hide();
+                hide_main(&m);
             }
         });
     }
@@ -172,8 +212,17 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     if !quiet_start() {
         if let Some(w) = handle.get_webview_window("main") {
             let _ = w.show();
+            let _ = w.emit("main-visibility", true);
         }
         if setting(handle, "ui_mini_open").as_deref() == Some("1") {
+            let _ = toggle_mini(handle);
+        }
+    } else {
+        if let Some(w) = handle.get_webview_window("main") {
+            set_webview_visible(&w, false); // starts in the tray: no drawing until shown
+        }
+        if std::env::var("AJAN_OFISI_MINI").is_ok_and(|v| v == "1") {
+            // measurement / QA: quiet start with only the mini window (§12 "mini açıkken")
             let _ = toggle_mini(handle);
         }
     }

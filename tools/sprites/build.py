@@ -39,6 +39,7 @@ def collect():
         "plant": rooms.plant(), "plant_big": rooms.plant(True), "sofa": rooms.sofa(), "reception": rooms.reception(),
         "water_cooler_0": rooms.water_cooler(0), "water_cooler_1": rooms.water_cooler(1), "news_stand": rooms.news_stand(),
         "trophy_case": rooms.trophy_case(), "basket": rooms.basket(),
+        "elevator_0": rooms.elevator(0), "elevator_1": rooms.elevator(1),
     }
     for k, v in decor.items():
         main[k] = v.crop()

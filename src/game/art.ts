@@ -146,9 +146,9 @@ export function drawDecor(items: readonly { name: string; x: number; y: number }
   });
 }
 
-export function lobbySign(w: number): Container {
+export function lobbySign(w: number, archive = false): Container {
   const c = new Container();
-  const text = "AJAN OFİSİ · lobi";
+  const text = archive ? "AJAN OFİSİ · ARŞİV KATI" : "AJAN OFİSİ · lobi";
   const g = new Graphics();
   drawText(g, text, 0, 0, C.yellow);
   c.addChild(g);
@@ -448,4 +448,10 @@ export function drawLevelPlaque(g: Graphics, level: number) {
   g.rect(0, 0, w, LINE_H + 3).fill(C.outline);
   g.rect(1, 1, w - 2, LINE_H + 1).fill(C.amber);
   drawText(g, txt, 2, 2, C.ink);
+}
+
+/** Elevator to / from the Archive floor; origin = back corner of its first tile. */
+export function drawElevator(g: Graphics, archive: boolean) {
+  g.clear();
+  put(g, archive ? "elevator_1" : "elevator_0");
 }

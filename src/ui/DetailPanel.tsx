@@ -6,6 +6,7 @@ import { useLive } from "../store/live";
 import { type PhaseStatus, useBoards } from "../boards";
 import type { AgentEvent, ProjectRow, SessionRow, TokenRow } from "../types";
 import { Portrait } from "./Portrait";
+import { getPref } from "../prefs";
 
 type SessionDetail = {
   session: SessionRow | null;
@@ -78,6 +79,10 @@ function CharDetail({ id }: { id: string }) {
   const row = useLive((s) => s.rows.find((r) => r.sessionId === id));
   const now = useLive((s) => s.now);
   const [d, setD] = useState<SessionDetail | null>(null);
+  const [hidePrompts, setHidePrompts] = useState(false);
+  useEffect(() => {
+    void getPref("privacy_hide_prompts", "0").then((v) => setHidePrompts(v === "1"));
+  }, []);
   useEffect(() => {
     if (!inTauri) return;
     const load = () =>
@@ -121,7 +126,11 @@ function CharDetail({ id }: { id: string }) {
                 {e.agentType ? ` (${e.agentType})` : ""}
               </td>
               <td>
-                {e.tool ? `${e.tool.category}: ${e.tool.summary || e.tool.name}` : (e.text ?? "")}
+                {e.tool
+                  ? `${e.tool.category}: ${e.tool.summary || e.tool.name}`
+                  : e.kind === "prompt" && hidePrompts
+                    ? "••• gizli"
+                    : (e.text ?? "")}
               </td>
             </tr>
           ))}

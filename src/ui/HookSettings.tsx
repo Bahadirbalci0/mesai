@@ -28,7 +28,8 @@ type HookStatus = {
 
 type Preview = { path: string; exists: boolean; diff: string; changed: boolean };
 
-export function HookSettings({ onClose }: { onClose: () => void }) {
+/** Claude Code hook connection (§4): status, preview-and-backup install / removal. */
+export function ConnectionSettings() {
   const [status, setStatus] = useState<HookStatus | null>(null);
   const [preview, setPreview] = useState<{ install: boolean; p: Preview } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -64,10 +65,7 @@ export function HookSettings({ onClose }: { onClose: () => void }) {
   const installed = status && status.installedCount === status.expectedCount;
 
   return (
-    <div className="debug settings" data-testid="hook-settings">
-      <h2>
-        Claude Code bağlantısı <button onClick={onClose}>Kapat</button>
-      </h2>
+    <>
       {!inTauri && <p>Yalnızca masaüstü uygulamasında çalışır.</p>}
       {status && (
         <table>
@@ -154,20 +152,17 @@ export function HookSettings({ onClose }: { onClose: () => void }) {
         </>
       )}
       {msg && <p className="msg">{msg}</p>}
-      <Notifications />
-      <GazetteSettings />
-      <SoundSettings />
-      <CatSettings />
-      <UsageSettings />
-    </div>
+    </>
   );
 }
 
-/** Windows notification toggles (§10): permission requests, error streaks. */
-function Notifications() {
+/** Windows notification toggles (§10): permission requests, error streaks, session end. */
+export function Notifications() {
   const [perm, setPerm] = useState(true);
   const [errs, setErrs] = useState(true);
+  const [done, setDone] = useState(false);
   useEffect(() => {
+    void getPref("notify_session_end", "0").then((v) => setDone(v === "1"));
     void getPref("notify_permission", "1").then((v) => setPerm(v !== "0"));
     void getPref("notify_errors", "1").then((v) => setErrs(v !== "0"));
   }, []);
@@ -194,14 +189,25 @@ function Notifications() {
             setPref("notify_errors", e.target.checked ? "1" : "0");
           }}
         />
-        Hata serisinde (2 dk içinde 3 hata) bildirim göster
+        Hata serisinde bildirim göster
+      </label>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={done}
+          onChange={(e) => {
+            setDone(e.target.checked);
+            setPref("notify_session_end", e.target.checked ? "1" : "0");
+          }}
+        />
+        Oturum bitince bildirim göster
       </label>
     </>
   );
 }
 
 /** Gazette print time + notification (§5.7.7). */
-function GazetteSettings() {
+export function GazetteSettings() {
   const [time, setTime] = useState("23:00");
   const [notify, setNotify] = useState(true);
   useEffect(() => {
@@ -238,7 +244,7 @@ function GazetteSettings() {
 }
 
 /** Context windows per model (§5.7.6) and the optional API cost estimate (§8). */
-function UsageSettings() {
+export function UsageSettings() {
   const [ctx, setCtx] = useState("");
   const [costOn, setCostOn] = useState(false);
   const [prices, setPrices] = useState("");
@@ -308,7 +314,7 @@ function UsageSettings() {
 }
 
 /** Sound packs, volume, per-event switches, quiet hours, room packs (§5.7.11). */
-function SoundSettings() {
+export function SoundSettings() {
   const [p, setP] = useState<SoundPrefs>(soundPrefs());
   const [packs, setPacks] = useState(packNames());
   const [msg, setMsg] = useState<string | null>(null);
@@ -431,7 +437,7 @@ function SoundSettings() {
 }
 
 /** The office cat's name (§5.7.8). */
-function CatSettings() {
+export function CatSettings() {
   const [name, setName] = useState("Tekir");
   useEffect(() => {
     void getPref("ui_cat_name", "Tekir").then(setName);
@@ -448,7 +454,6 @@ function CatSettings() {
             setName(e.target.value);
             const v = e.target.value.trim() || "Tekir";
             setPref("ui_cat_name", v);
-            window.dispatchEvent(new CustomEvent("ajan-cat-name", { detail: v }));
           }}
         />
       </label>

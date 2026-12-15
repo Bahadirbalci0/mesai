@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inTauri, invoke, listen, onAgentEvents } from "./bridge";
-import { visibleRooms } from "./game/building";
+import { archivedRooms, visibleRooms } from "./game/building";
+import { loadRoomPrefs, roomPrefs } from "./roomPrefs";
 import { createPixiApp } from "./game/pixiSetup";
 import { loadSprites } from "./game/sprites";
 import { loadReplay, play, readReplayOptions } from "./game/replay";
 import type { ReplayEvent } from "./game/replay";
 import { OfficeScene, type Selection } from "./game/scene";
 import { type AlertKind, CharacterSim } from "./game/sim";
-import { getPref, setPref } from "./prefs";
+import { getPref, onPrefChange, setPref } from "./prefs";
 import { useCharTrace } from "./store/chars";
 import { liveRows, useLive } from "./store/live";
 import { useOffice } from "./store/office";
 import type { AgentEvent, DebugSnapshot } from "./types";
 import { DebugPanel } from "./ui/DebugPanel";
 import { DetailPanel } from "./ui/DetailPanel";
-import { HookSettings } from "./ui/HookSettings";
+import { SettingsPanel } from "./ui/Settings";
 import { MiniChrome } from "./ui/MiniChrome";
 import { StatusBar } from "./ui/StatusBar";
 import { type UsageReport, UsagePanel } from "./ui/UsagePanel";
@@ -127,7 +128,9 @@ export default function App() {
     if (!host) return;
     void getScene(host).then((scene) => {
       sceneRef.current = scene;
-      scene.setRooms(currentSceneRooms());
+      applyRooms(scene);
+      void loadRoomPrefs().then(() => applyRooms(scene));
+
       // replay lines that arrived before the scene existed
       scene.setBoards([...replayBoards.values()]);
       pendingCelebrations.splice(0).forEach((c) => scene.celebrate(c));
@@ -137,8 +140,10 @@ export default function App() {
         pendingFocus = null;
       }
       void getPref("ui_cat_name", "Tekir").then((n) => (scene.catName = n));
-      window.addEventListener("ajan-cat-name", (e) => {
-        scene.catName = (e as CustomEvent<string>).detail;
+      onPrefChange(({ key, value }) => {
+        if (key === "ui_cat_name") scene.catName = value || "Tekir";
+        if (key === "archive_days" || key === "room_overrides")
+          void loadRoomPrefs().then(() => applyRooms(scene));
       });
       scene.onCat = (what) => {
         playSound("cat");
@@ -311,7 +316,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    sceneRef.current?.setRooms(currentSceneRooms());
+    if (sceneRef.current) applyRooms(sceneRef.current);
   }, [rooms]);
 
   if (isMini) return <MiniChrome hostRef={hostRef} sceneRef={sceneRef} eventHooks={eventHooks} />;
@@ -347,6 +352,9 @@ function MainChrome({
 
   useEffect(() => {
     void getPref("ui_autofocus", "1").then((v) => setAutoFocusState(v !== "0"));
+    return onPrefChange(({ key, value }) => {
+      if (key === "ui_autofocus") setAutoFocusState(value !== "0");
+    });
   }, []);
   const setAutoFocus = (v: boolean) => {
     setAutoFocusState(v);
@@ -361,6 +369,16 @@ function MainChrome({
       if (sc && !sc.onSelect) {
         sc.onSelect = (s) => {
           if (s?.type === "cat") return;
+          if (s?.type === "elevator") {
+            roomPrefs.archive = !roomPrefs.archive;
+            setSel(null);
+            const sc2 = sceneRef.current;
+            if (sc2) {
+              applyRooms(sc2);
+              sc2.focusBuilding();
+            }
+            return;
+          }
           if (s?.type === "gazette" || s?.type === "trophies") {
             setSel(null);
             setPanel(s.type);
@@ -480,6 +498,7 @@ function MainChrome({
         </button>
         <button
           className={panel === "hooks" ? "on" : ""}
+          data-testid="settings-button"
           onClick={() => {
             setSel(null);
             setPanel((p) => (p === "hooks" ? null : "hooks"));
@@ -505,7 +524,7 @@ function MainChrome({
           {tip.text}
         </div>
       )}
-      {panel === "hooks" && <HookSettings onClose={() => setPanel(null)} />}
+      {panel === "hooks" && <SettingsPanel onClose={() => setPanel(null)} />}
     </>
   );
 }
@@ -517,7 +536,8 @@ function getScene(host: HTMLElement): Promise<OfficeScene> {
     const scene = new OfficeScene(app);
     if (replayOpts) scene.setHourOverride(replayOpts.hour ?? 12);
     if (isMini) scene.frameMs = 66; // ≤ 15 fps in the mini window
-    scene.setRooms(currentSceneRooms());
+    watchVisibility(scene);
+    applyRooms(scene);
     scene.attachSim(sim, clock, frozen);
     window.__office = { scene, ready: true, sim };
     return scene;
@@ -525,16 +545,49 @@ function getScene(host: HTMLElement): Promise<OfficeScene> {
   return scenePromise;
 }
 
+/** Rooms on the current floor (office or Archive floor), with the user's names and colours. */
 function currentSceneRooms() {
   const all = Object.values(useOffice.getState().rooms);
-  return visibleRooms(all, Date.now()).map((r) => ({
+  const now = Date.now();
+  const list = roomPrefs.archive
+    ? archivedRooms(all, now, roomPrefs.days)
+    : visibleRooms(all, now, roomPrefs.days);
+  return list.map((r) => ({
     id: r.id,
-    name: r.name,
+    name: roomPrefs.overrides[r.id]?.name || r.name,
+    color: roomPrefs.overrides[r.id]?.color,
     lastActivity: r.lastActivity,
     activeSessions: r.sessions.length,
   }));
 }
 
+function applyRooms(scene: OfficeScene) {
+  const all = Object.values(useOffice.getState().rooms);
+  scene.archivedCount = archivedRooms(all, Date.now(), roomPrefs.days).length;
+  scene.setRooms(currentSceneRooms(), roomPrefs.archive);
+}
+
 // The Pixi app, the scene and the simulation are module-level singletons: hot-swapping this
 // module would leave two of each. Reload the page instead.
 if (import.meta.hot) import.meta.hot.accept(() => window.location.reload());
+
+/** No drawing while the window is in the tray or minimised (§12: idle CPU < 1 %). Tauri tells the
+ *  main window when it is hidden to the tray; minimising shows up as `document.hidden`. */
+function watchVisibility(scene: OfficeScene) {
+  let shown = true;
+  const apply = () => scene.setPaused(!shown || document.hidden);
+  document.addEventListener("visibilitychange", apply);
+  if (inTauri && !isMini) {
+    void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
+      shown = await getCurrentWindow()
+        .isVisible()
+        .catch(() => true);
+      apply();
+    });
+    void listen<boolean>("main-visibility", (v) => {
+      shown = v;
+      apply();
+    });
+  }
+  apply();
+}

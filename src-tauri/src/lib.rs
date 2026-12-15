@@ -30,6 +30,8 @@ pub struct AppState {
     /// For work that opens its own connection (gazette printing runs git).
     pub db_path: std::path::PathBuf,
     pub boards: Arc<boards::BoardsState>,
+    /// Live hub (watchdog thresholds are reloaded from settings through it).
+    pub hub: Arc<live::Hub>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -114,8 +116,14 @@ pub fn run() {
                 backfill_done: backfill_done.clone(),
                 db_path: db_path.clone(),
                 boards: boards_state.clone(),
+                hub: hub.clone(),
             });
 
+            #[cfg(desktop)]
+            app.handle().plugin(tauri_plugin_autostart::init(
+                tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+                Some(vec![windows::AUTOSTART_ARG]),
+            ))?;
             windows::setup(app)?;
             let handle = app.handle().clone();
             let hub2 = hub.clone();
@@ -155,6 +163,8 @@ pub fn run() {
             commands::sound_pack_add,
             commands::pref_get,
             commands::pref_set,
+            commands::autostart_get,
+            commands::autostart_set,
             windows::mini_toggle,
             windows::main_show,
             windows::app_quit

@@ -47,6 +47,13 @@ impl Thresholds {
         t.tool_ms = m("wd_tool_min", t.tool_ms);
         t.prompt_ms = m("wd_prompt_min", t.prompt_ms);
         t.ghost_ms = m("wd_ghost_min", t.ghost_ms);
+        t.error_window_ms = m("wd_err_window_min", t.error_window_ms);
+        if let Some(n) = get("wd_err_count")
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|n| *n >= 2)
+        {
+            t.error_count = n;
+        }
         t
     }
 }
@@ -85,6 +92,11 @@ fn is_shell(name: &str) -> bool {
 }
 
 impl Watchdog {
+    /// Settings changed: new thresholds apply from the next check.
+    pub fn set_thresholds(&mut self, th: Thresholds) {
+        self.th = th;
+    }
+
     pub fn new(th: Thresholds) -> Self {
         Watchdog {
             th,
@@ -376,5 +388,20 @@ mod tests {
         let t = Thresholds::from_settings(|k| (k == "wd_tool_min").then(|| "1".to_string()));
         assert_eq!(t.tool_ms, MIN);
         assert_eq!(t.shell_ms, 15 * MIN);
+    }
+
+    #[test]
+    fn error_streak_thresholds_come_from_settings() {
+        let t = Thresholds::from_settings(|k| match k {
+            "wd_err_count" => Some("5".into()),
+            "wd_err_window_min" => Some("4".into()),
+            "wd_ghost_min" => Some("bozuk".into()),
+            _ => None,
+        });
+        assert_eq!(t.error_count, 5);
+        assert_eq!(t.error_window_ms, 4 * MIN);
+        assert_eq!(t.ghost_ms, 30 * MIN); // invalid values keep the default
+        let t = Thresholds::from_settings(|k| (k == "wd_err_count").then(|| "1".into()));
+        assert_eq!(t.error_count, 3); // a streak needs at least 2 errors
     }
 }

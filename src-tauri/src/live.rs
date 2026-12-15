@@ -16,17 +16,21 @@ pub struct Hub {
 }
 
 pub fn notifications_on(app: &AppHandle, key: &str) -> bool {
+    notifications_on_default(app, key, true)
+}
+
+/// A notification toggle ("1" / "0") with its default when never set.
+pub fn notifications_on_default(app: &AppHandle, key: &str, default: bool) -> bool {
     use tauri::Manager;
     let Some(st) = app.try_state::<crate::AppState>() else {
-        return true;
+        return default;
     };
-
     st.ingestor
         .lock()
         .ok()
         .and_then(|g| g.db.get_setting(key))
         .map(|v| v != "0")
-        .unwrap_or(true)
+        .unwrap_or(default)
 }
 
 impl Hub {
@@ -99,6 +103,17 @@ impl Hub {
                 self.notify(
                     &format!("✋ {}: onay bekliyor", self.room(&e.project_id, &e.cwd)),
                     &format!("Claude Code izin istiyor{what}"),
+                );
+            }
+        }
+        for e in &evs {
+            if e.kind == Kind::SessionEnd
+                && e.agent_id.is_none()
+                && notifications_on_default(&self.app, "notify_session_end", false)
+            {
+                self.notify(
+                    &format!("✅ {}: oturum bitti", self.room(&e.project_id, &e.cwd)),
+                    "Claude Code oturumu kapandı.",
                 );
             }
         }

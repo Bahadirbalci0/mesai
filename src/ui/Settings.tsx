@@ -1,0 +1,328 @@
+// Settings (§10, Faz 11): every option in one panel, in tabs.
+import { useEffect, useState } from "react";
+import { inTauri, invoke } from "../bridge";
+import { P } from "../game/palette";
+import { getPref, setPref } from "../prefs";
+import { ARCHIVE_DAYS_DEFAULT, parseDays, parseOverrides, type RoomOverride } from "../roomPrefs";
+import { useOffice } from "../store/office";
+import {
+  CatSettings,
+  ConnectionSettings,
+  GazetteSettings,
+  Notifications,
+  SoundSettings,
+  UsageSettings,
+} from "./HookSettings";
+
+const TABS = [
+  ["genel", "Genel"],
+  ["baglanti", "Bağlantı"],
+  ["uyarilar", "Uyarılar"],
+  ["odalar", "Odalar"],
+  ["sesler", "Sesler"],
+  ["kedi", "Kedi ve gazete"],
+  ["kullanim", "Kullanım"],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
+export function SettingsPanel({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>("genel");
+  return (
+    <div className="debug settings" data-testid="settings">
+      <h2>
+        Ayarlar <button onClick={onClose}>Kapat</button>
+      </h2>
+      <div className="tabs" role="tablist">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? "on" : ""}
+            data-testid={`tab-${id}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "genel" && <GeneralSettings />}
+      {tab === "baglanti" && (
+        <div data-testid="hook-settings">
+          <ConnectionSettings />
+        </div>
+      )}
+      {tab === "uyarilar" && (
+        <>
+          <ThresholdSettings />
+          <Notifications />
+        </>
+      )}
+      {tab === "odalar" && <RoomSettings />}
+      {tab === "sesler" && <SoundSettings />}
+      {tab === "kedi" && (
+        <>
+          <CatSettings />
+          <GazetteSettings />
+        </>
+      )}
+      {tab === "kullanim" && <UsageSettings />}
+    </div>
+  );
+}
+
+/** A boolean preference stored as "1" / "0". */
+function usePrefBool(key: string, fallback: boolean): [boolean, (v: boolean) => void] {
+  const [v, setV] = useState(fallback);
+  useEffect(() => {
+    void getPref(key, fallback ? "1" : "0").then((x) => setV(x !== "0"));
+  }, [key, fallback]);
+  return [
+    v,
+    (n) => {
+      setV(n);
+      setPref(key, n ? "1" : "0");
+    },
+  ];
+}
+
+/** A string preference; `save` runs only for valid values. */
+function usePref(key: string, fallback: string): [string, (v: string, save?: boolean) => void] {
+  const [v, setV] = useState(fallback);
+  useEffect(() => {
+    void getPref(key, fallback).then(setV);
+  }, [key, fallback]);
+  return [
+    v,
+    (n, save = true) => {
+      setV(n);
+      if (save) setPref(key, n);
+    },
+  ];
+}
+
+function GeneralSettings() {
+  const [auto, setAuto] = useState<boolean | null>(null);
+  const [autoErr, setAutoErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (inTauri) invoke<boolean>("autostart_get").then(setAuto, (e) => setAutoErr(String(e)));
+  }, []);
+  const [focus, setFocus] = usePrefBool("ui_autofocus", true);
+  const [hidePrompts, setHidePrompts] = usePrefBool("privacy_hide_prompts", false);
+  const [days, setDays] = usePref("archive_days", String(ARCHIVE_DAYS_DEFAULT));
+  const [mode, setMode] = usePref("ui_mini_mode", "auto");
+  const [miniRoom, setMiniRoom] = usePref("ui_mini_room", "");
+  const [opacity, setOpacity] = usePref("ui_mini_opacity", "100");
+  const rooms = useOffice((s) => s.rooms);
+  return (
+    <>
+      <h3>Başlangıç</h3>
+      <label className="row">
+        <input
+          type="checkbox"
+          data-testid="autostart"
+          disabled={auto === null}
+          checked={!!auto}
+          onChange={(e) => {
+            const on = e.target.checked;
+            invoke("autostart_set", { on }).then(
+              () => setAuto(on),
+              (err) => setAutoErr(String(err)),
+            );
+          }}
+        />
+        Windows açılınca Ajan Ofisi'ni başlat (pencere açılmaz, tepside bekler)
+      </label>
+      {!inTauri && <p className="muted">Yalnızca masaüstü uygulamasında çalışır.</p>}
+      {autoErr && <p className="warn">⚠ {autoErr}</p>}
+
+      <h3>Kamera</h3>
+      <label className="row">
+        <input type="checkbox" checked={focus} onChange={(e) => setFocus(e.target.checked)} />
+        Onay isteyen odaya kamerayı otomatik kaydır
+      </label>
+
+      <h3>Arşiv katı</h3>
+      <label className="row">
+        Şu kadar gün etkinlik olmayan odalar Arşiv katına insin:
+        <input
+          type="number"
+          min={1}
+          max={365}
+          value={days}
+          data-testid="archive-days"
+          onChange={(e) => {
+            const ok = parseDays(e.target.value) === Number(e.target.value);
+            setDays(e.target.value, ok);
+          }}
+        />
+        gün
+      </label>
+      <p className="muted">
+        Lobideki asansöre tıklayınca Arşiv katına inersin, tekrar tıklayınca dönersin.
+      </p>
+
+      <h3>Gizlilik</h3>
+      <label className="row">
+        <input
+          type="checkbox"
+          data-testid="hide-prompts"
+          checked={hidePrompts}
+          onChange={(e) => setHidePrompts(e.target.checked)}
+        />
+        Prompt metinlerini gösterme (detay panelinde "gizli" yazar; veriler yalnızca bu
+        bilgisayarda)
+      </label>
+
+      <h3>Mini pencere</h3>
+      <label className="row">
+        Gösterilen:
+        <select value={mode} onChange={(e) => setMode(e.target.value)} data-testid="mini-mode">
+          <option value="auto">Otomatik (onay bekleyen, yoksa son aktif oda)</option>
+          <option value="room">Sabit oda</option>
+          <option value="board">Bina</option>
+        </select>
+      </label>
+      {mode === "room" && (
+        <label className="row">
+          Oda:
+          <select value={miniRoom} onChange={(e) => setMiniRoom(e.target.value)}>
+            <option value="">—</option>
+            {Object.values(rooms).map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="row">
+        Saydamlık:
+        <input
+          type="range"
+          min={30}
+          max={100}
+          step={10}
+          value={Number(opacity) || 100}
+          onChange={(e) => setOpacity(e.target.value)}
+        />
+        %{opacity}
+      </label>
+      <p className="muted">Mini pencere: Ctrl+Alt+O veya tepsi menüsü.</p>
+    </>
+  );
+}
+
+/** Stuck-agent thresholds (§5.6), whole minutes; applied without a restart. */
+const THRESHOLDS = [
+  ["wd_tool_min", "Bir araç çağrısı şu kadar sürerse ❓ göster", 3, "dk"],
+  ["wd_shell_min", "Kabuk komutu (Bash) için eşik", 15, "dk"],
+  ["wd_prompt_min", "İstek cevapsız kalırsa uyar", 5, "dk"],
+  ["wd_err_count", "Hata serisi: şu kadar hata", 3, "hata"],
+  ["wd_err_window_min", "… şu süre içinde", 2, "dk"],
+  ["wd_ghost_min", "Sessiz oturumu kapalı say", 30, "dk"],
+] as const;
+
+function ThresholdSettings() {
+  return (
+    <>
+      <h3>Takılı ajan eşikleri</h3>
+      <table className="thresholds">
+        <tbody>
+          {THRESHOLDS.map(([key, label, def, unit]) => (
+            <ThresholdRow key={key} k={key} label={label} def={def} unit={unit} />
+          ))}
+        </tbody>
+      </table>
+      <p className="muted">Değişiklikler hemen uygulanır.</p>
+    </>
+  );
+}
+
+function ThresholdRow(p: { k: string; label: string; def: number; unit: string }) {
+  const [v, setV] = usePref(p.k, String(p.def));
+  const min = p.k === "wd_err_count" ? 2 : 1;
+  return (
+    <tr>
+      <td>{p.label}</td>
+      <td>
+        <input
+          type="number"
+          min={min}
+          max={600}
+          value={v}
+          data-testid={p.k}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            setV(e.target.value, Number.isInteger(n) && n >= min && n <= 600);
+          }}
+        />{" "}
+        {p.unit}
+      </td>
+    </tr>
+  );
+}
+
+/** Room colours the user can pick: palette colours only (§6.3). */
+const ROOM_SWATCHES = [16, 12, 0, 27, 14, 4, 28, 15, 9, 23].map((i) => P[i]);
+const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
+
+/** Room names and colours (§1.4); stored in `room_overrides`. */
+function RoomSettings() {
+  const rooms = useOffice((s) => s.rooms);
+  const [ov, setOv] = useState<Record<string, RoomOverride>>({});
+  useEffect(() => {
+    void getPref("room_overrides", "{}").then((r) => setOv(parseOverrides(r)));
+  }, []);
+  const save = (next: Record<string, RoomOverride>) => {
+    setOv(next);
+    setPref("room_overrides", JSON.stringify(next));
+  };
+  const update = (id: string, o: RoomOverride) => {
+    const next = { ...ov, [id]: { ...ov[id], ...o } };
+    if (!next[id].name) delete next[id].name;
+    if (next[id].color === undefined) delete next[id].color;
+    if (!next[id].name && next[id].color === undefined) delete next[id];
+    save(next);
+  };
+  const list = Object.values(rooms).sort((a, b) => b.lastActivity - a.lastActivity);
+  return (
+    <>
+      <h3>Odalar</h3>
+      {list.length === 0 && <p className="muted">Henüz oda yok.</p>}
+      <table className="rooms">
+        <tbody>
+          {list.map((r) => (
+            <tr key={r.id} data-testid={`room-${r.id}`}>
+              <td className="mono" title={r.id}>
+                {r.name}
+              </td>
+              <td>
+                <input
+                  placeholder={r.name}
+                  defaultValue={ov[r.id]?.name ?? ""}
+                  maxLength={40}
+                  onBlur={(e) => update(r.id, { name: e.target.value.trim() || undefined })}
+                />
+              </td>
+              <td className="swatches">
+                {ROOM_SWATCHES.map((c) => (
+                  <button
+                    key={c}
+                    className={ov[r.id]?.color === c ? "sw on" : "sw"}
+                    style={{ background: hex(c) }}
+                    title={hex(c)}
+                    onClick={() => update(r.id, { color: ov[r.id]?.color === c ? undefined : c })}
+                  />
+                ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted">
+        Boş ad: klasör adı kullanılır. Renge tekrar tıklayınca varsayılana döner.
+      </p>
+    </>
+  );
+}

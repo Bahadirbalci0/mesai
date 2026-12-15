@@ -13,7 +13,7 @@
 | 8 | tamamlandı ✅ | odadaki proje panosu (faz + git, duvar eğimine uygun), commit zili / push roketi / faz kutlaması, lobide Ofis Gazetesi + arşiv + Şimdi bas, 23:00 baskısı |
 | 9 | tamamlandı ✅ | ofis kedisi (davranış ağacı, sevme), boştaki karakterlerin dolaşması ve şablonlu sohbet, XP/seviye + 20 rozet + Başarımlar odası, 3 ses paketi + Sessiz, sessiz saatler, oda başına paket, kullanıcı paketi |
 | 10 | tamamlandı ✅ | Kod + Blender sprite hattı (`tools/sprites/`), 32 renk palet, tüm istasyon/mobilya/oda/lobi asset'leri, karakter + alt ajan animasyonları (oturum rengine boyama), kedi, çöp kutusu, zil/konfeti/roket, 20 rozet ikonu, sessiz açılış |
-| 11 | başlamadı | |
+| 11 | tamamlandı ✅ | Otomatik başlatma, sekmeli Ayarlar (tüm eşikler, bildirimler, oda adı/rengi, arşiv süresi, gizlilik, mini pencere, sesler, kedi, gazete), Arşiv katı + asansör, HiDPI, performans ölçümü ve düzeltmeleri, NSIS/MSI kurulum, uygulama ikonu, README |
 
 ## Faz 0 kabul kontrolü
 - ✅ `pnpm tauri dev` "Ajan Ofisi" penceresini açıyor, Pixi canvas'ı var (Playwright `tests/e2e/smoke.spec.ts` canvas'ı doğruluyor; Tauri süreci pencere başlığıyla çalışırken görüldü).
@@ -76,6 +76,29 @@
 - Gerçek uygulama: ana pencere tepside/gizliydi, kullanıcının pencerelerine dokunulmadı; panelin gerçek verideki değerleri data-qa ile doğrulandı.
 - Testler: 51 Vitest, 14 Playwright, 49 Rust.
 
+## Faz 11 kabul kontrolü
+- ✅ **§12 bütçesi ölçülerek raporlandı** (release derlemesi, bu bilgisayar: 20 iş parçacıklı CPU, RTX 4060; ölçüm betikleri `tools/perf_idle.ps1`, `tools/perf_latency.py`, `tests/perf/`):
+
+| Ölçü | Hedef | Ölçülen | |
+|---|---|---|---|
+| Kurulum boyutu | < 15 MB | NSIS 3,2 MiB · MSI 5,4 MiB | ✅ |
+| Boşta CPU (tepside) | < %1 | makinenin %0,07'si (tek çekirdeğin %1,3'ü) | ✅ |
+| Boşta RAM (tepside) | < 150 MB | 60 MB (Görev Yöneticisi "Bellek" = özel çalışma kümesi, uygulama + WebView2 süreçleri) | ✅ |
+| Boşta CPU, mini pencere açık | < %1 | makinenin %0,46'sı | ✅ |
+| Boşta RAM, mini pencere açık | < 150 MB | 158 MB (mini pencerenin ayrı WebView2 süreci ~50 MB) | ⚠️ 8 MB fazla |
+| Olay → ekranda | < 200 ms | hook → kayıt + pencereye gönderim: medyan 32 ms, en çok 37 ms; pencere → çizilen kare: medyan 12 ms, en çok 79 ms; toplam ≈ 45 ms (en kötü ≈ 116 ms) | ✅ |
+| 30 karakter | 60 fps | 60,0 fps, p95 kare süresi 16,7 ms, çizim ort. 2,7 ms (30 oturum, 8 oda, sürekli yürüyen ajanlar) | ✅ |
+| Uygulama kapalıyken Claude Code'a etkisi | sıfır | kapanışta hook'lar kaldırılıyor (Faz 2 kararı), değişmedi | ✅ |
+
+  - İlk ölçümde boşta CPU tek çekirdeğin %39'u, RAM 475 MB çıktı: gizli pencere kedi/sohbet animasyonlarını 60 fps çizmeye devam ediyordu. Düzeltmeler: pencere tepsideyken sahne hiç çizmiyor, WebView2'ye görünmez olduğu ve az bellek kullanması gerektiği söyleniyor (`SetIsVisible`, `MemoryUsageTargetLevel`), ortam animasyonu 20 fps ile sınırlı (simülasyon zaten 50 ms adımla ilerliyor).
+- ⚠️ **Kurulum dosyası temiz bir Windows'ta çalışır:** bu bilgisayarda Windows Sandbox yok, temiz kurulumda deneyemedim. Kontrol ettiklerim: NSIS kurulumu kullanıcı klasörüne kuruyor (yönetici izni yok), exe VC++ çalışma zamanına bağlı değil (CRT statik; yalnızca Windows'un kendi UCRT'si), WebView2 yoksa kurulum Microsoft'tan indiriyor (Windows 11'de hazır). "Açık sorunlar"a yazıldı.
+- Otomatik başlatma: Ayarlar → Genel; Windows girişinde `--autostart` ile tepside, pencere açmadan başlıyor.
+- Ayarlar sekmeli: Genel (otomatik başlatma, kamera, arşiv süresi, gizlilik, mini pencere), Bağlantı, Uyarılar (6 eşik + bildirimler, "oturum bitti" bildirimi yeni), Odalar (ad + paletten renk), Sesler, Kedi ve gazete, Kullanım. Eşikler yeniden başlatmadan uygulanıyor; ayar değişiklikleri iki pencereye de anında yansıyor.
+- Arşiv katı: lobideki asansör; tıklayınca Arşiv katına iniliyor (yalnızca arşivdeki odalar, tabelada "ARŞİV KATI"), tekrar tıklayınca dönülüyor (e2e testli).
+- HiDPI: sahne fiziksel pikselde çalışıyor; %125 ölçeklemede 2× ve 3× zoom'da her dünya pikseli tam blok (e2e testli, `deviceScaleFactor 1.25`).
+- Pixel-art uygulama ikonu (`tools/sprites/icon.py`), README ekran görüntüleriyle (`docs/ekran/`).
+- Testler: 65 Vitest, 25 Playwright, 2 performans testi, 62 Rust.
+
 ## Faz 10 kabul kontrolü
 - ✅ **Tüm geçici asset'ler değişti:** kodla çizilmiş kutular ve kapsül karakterler kaldırıldı (`placeholders.ts` → `art.ts`, artık yalnızca atlas çiziyor). Atlas: `src/assets/sprites/atlas.png` (71 kare: 13 istasyon + animasyon kareleri, oda kabuğu, 3 zemin karosu, lobi dekoru, kedi 18 kare, çöp kutusu 0–3 + taşma, kağıt, zil, konfeti, roket, kalp, kupa, Blender koltuğu) ve `chars.png` (120 kare: 14 animasyon × ön/arka × büyük/alt ajan). 20 rozet ikonu `badges/` (kilitli sürümleriyle). Eksik kare olmadığı Vitest ile testli (`sprites.test.ts`).
 - ✅ **Palet:** `check_palette.py` 42 dosyada 0 palet dışı renk; `build.py` palet dışı renkte durur.
@@ -105,6 +128,10 @@
 - Testler: 51 Vitest, 17 Playwright, 56 Rust.
 
 ## Açık sorunlar
+- **Temiz Windows'ta kurulum denenmedi:** Windows Sandbox / sanal makine yok. Kurulum dosyası: `pnpm tauri build` → `src-tauri/target/release/bundle/nsis/`. Temiz bir Windows 10/11'de kurup açılışı, hook kurulumunu ve tepsiyi denemek gerekiyor.
+- **Mini pencere açıkken RAM 158 MB** (hedef 150 MB): mini pencere ikinci bir WebView2 süreci açıyor. İyileştirme fikri: mini pencereyi ana pencerenin WebView'ında ikinci bir görünüm olarak çizmek.
+- Faz 11 gecikme ölçümü veritabanına `olcum-faz11-0001` adlı kısa bir test oturumu ekledi (ajan-ofisi odası, kapatıldı).
+- Arşiv katı boşken tabela kupa dolabının önüne düşüyor (bina tek oda genişliğine küçülüyor).
 - **Sanat iyileştirmeleri (visual-qa önerileri, ertelendi):** karakterler arkadan bakınca kafa tek renk blok gibi okunuyor (saça vurgu/yaka çizgisi); karakterlerin yalnız ön/arka kareleri var (yan yönler aynalama); `chat`/`stomp` için ayrı animasyon yok (wave/press_button kullanılıyor); alt ajan etiketi küçük sprite'ın başına yakın; aynı karakterde iki balon üst üste binebiliyor.
 - **Başarımlar geçmişi saymıyor:** XP ve rozetler Faz 9 kurulduktan sonraki olaylardan birikiyor; eski oturumlar, commit'ler ve fazlar geriye dönük sayılmıyor (tek istisna: uygulama açılmadan önce başlamış oturumlar ilk görüldüklerinde sayılıyor).
 - Kedinin sevilme sayısı, gazete açma günleri gibi sayaçlar `settings` tablosunda `ach_state` JSON'unda; "Başarımları sıfırla" hepsini siliyor.

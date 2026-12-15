@@ -178,9 +178,11 @@ pub fn context_fill(
 }
 
 fn pref_key_ok(key: &str) -> bool {
-    ["ui_", "notify_", "ctx_", "cost_", "gazette_"]
-        .iter()
-        .any(|p| key.starts_with(p))
+    [
+        "ui_", "notify_", "ctx_", "cost_", "gazette_", "wd_", "archive_", "privacy_", "room_",
+    ]
+    .iter()
+    .any(|p| key.starts_with(p))
 }
 
 /// UI preferences shared by both windows (`ui_*`, `notify_*`, `ctx_*`, `cost_*` keys).
@@ -203,7 +205,31 @@ pub fn pref_set(
         return Err("izin verilmeyen anahtar".into());
     }
     let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
-    ing.db.set_setting(&key, &value).map_err(|e| e.to_string())
+    ing.db
+        .set_setting(&key, &value)
+        .map_err(|e| e.to_string())?;
+    if key.starts_with("wd_") {
+        let th = crate::watchdog::Thresholds::from_settings(|k| ing.db.get_setting(k));
+        drop(ing); // never hold the ingestor while taking the watchdog lock
+        if let Ok(mut wd) = state.hub.watchdog.lock() {
+            wd.set_thresholds(th);
+        }
+    }
+    Ok(())
+}
+
+/// Start with Windows (login item, starts in the tray).
+#[tauri::command]
+pub fn autostart_get(app: tauri::AppHandle) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn autostart_set(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let m = app.autolaunch();
+    if on { m.enable() } else { m.disable() }.map_err(|e| e.to_string())
 }
 
 /// Current phase + git boards of every visible room (§5.7.4–5.7.5).

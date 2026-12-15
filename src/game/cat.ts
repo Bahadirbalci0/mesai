@@ -22,6 +22,8 @@ export type CatWorld = {
 export const BASKET: Tile = { x: 6, y: 2 };
 export const STAND: Tile = { x: 2, y: 2 };
 export const TROPHY: Tile = { x: 9, y: 1 };
+/** Elevator to the Archive floor (§5.3), two tiles on the lobby's back edge. */
+export const ELEVATOR: Tile = { x: 3, y: 0 };
 
 const SPEED = 3; // tiles / s
 const STEP_MS = 50;
@@ -121,7 +123,7 @@ export class CatSim {
   private grid(world: CatWorld): Set<string> {
     const sig = `${world.w}x${world.h}:${world.rooms.map((r) => `${r.ox},${r.oy}`).join(";")}`;
     if (sig === this.blockedCache) return this.blocked;
-    const b = new Set<string>([key(STAND), key(TROPHY)]);
+    const b = new Set<string>([key(STAND), key(TROPHY), key(ELEVATOR), `${ELEVATOR.x + 1},0`]);
     for (const d of lobbyDecor(world.w)) for (const [x, y] of d.tiles) b.add(`${x},${y}`);
     for (const r of world.rooms) {
       for (const t of ROOM_BLOCKED) {
