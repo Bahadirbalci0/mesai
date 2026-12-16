@@ -27,23 +27,57 @@ Her şey yerel çalışır: dış servis, hesap veya ücretli API yok.
 
 ## Kurulum
 
-Kurulum dosyaları GitHub'da **Releases** bölümünde (`Ajan Ofisi v<sürüm>`). Yeni sürüm için Actions sekmesinde **Sürüm → Run workflow** çalıştırılır ya da `v0.1.1` gibi bir etiket gönderilir; Windows ve Linux dosyaları otomatik üretilir. Depo gizli olduğu için dosyaları yalnızca depoya erişimi olanlar indirebilir.
+Kurulum dosyaları GitHub'da **[Releases](../../releases/latest)** bölümünde. Hangi dosyayı indireceğin:
+
+| Sistem | Dosya |
+|---|---|
+| Windows 10 / 11 | `Ajan.Ofisi_<sürüm>_x64-setup.exe` (önerilen) veya `.msi` |
+| Linux (her dağıtım) | `Ajan.Ofisi_<sürüm>_amd64.AppImage` |
+| Ubuntu / Debian | `Ajan.Ofisi_<sürüm>_amd64.deb` |
+| Fedora / openSUSE | `Ajan.Ofisi-<sürüm>-1.x86_64.rpm` |
+| macOS (Intel ve Apple Silicon) | `Ajan.Ofisi_<sürüm>_universal.dmg` |
+
+Önce [Claude Code](https://claude.com/claude-code) kurulu olmalı; Ajan Ofisi onun oturumlarını gösterir.
 
 ### Windows
-1. `Ajan.Ofisi_<sürüm>_x64-setup.exe` dosyasını çalıştır (yönetici izni gerekmez, kullanıcı klasörüne kurulur). İstersen `.msi` de var. Güncellemek için yeni sürümü eskisinin üzerine kurman yeterli; veriler `%APPDATA%\com.fatihmbnn.ajanofisi` altında kalır.
-2. Windows 10'da WebView2 yoksa kurulum onu Microsoft'tan indirir (Windows 11'de hazır gelir).
+1. `Ajan.Ofisi_<sürüm>_x64-setup.exe` dosyasını çalıştır (yönetici izni gerekmez, kullanıcı klasörüne kurulur). İstersen `.msi` de var.
+2. Dosya imzasız olduğu için Windows "Windows bilgisayarınızı korudu" diyebilir: **Ek bilgi → Yine de çalıştır**.
+3. Windows 10'da WebView2 yoksa kurulum onu Microsoft'tan indirir (Windows 11'de hazır gelir).
+4. Güncellemek için yeni sürümü eskisinin üzerine kurman yeterli; veriler `%APPDATA%\com.fatihmbnn.ajanofisi` altında kalır.
 
 ### Linux
-- **AppImage** (her dağıtım): `chmod +x Ajan.Ofisi_<sürüm>_amd64.AppImage` ve çalıştır.
+- **AppImage** (her dağıtım, kurulum gerektirmez):
+  ```bash
+  chmod +x Ajan.Ofisi_<sürüm>_amd64.AppImage
+  ./Ajan.Ofisi_<sürüm>_amd64.AppImage
+  ```
+  Açılmazsa `libfuse2` eksiktir: Ubuntu'da `sudo apt install libfuse2`.
 - **Ubuntu / Debian:** `sudo apt install ./Ajan.Ofisi_<sürüm>_amd64.deb`
 - **Fedora:** `sudo dnf install ./Ajan.Ofisi-<sürüm>-1.x86_64.rpm`
+- Veriler `~/.local/share/com.fatihmbnn.ajanofisi` altında durur.
 - Tepsi ikonu için masaüstünde AppIndicator desteği gerekir (GNOME'da "AppIndicator" uzantısı). Wayland'de `Ctrl+Alt+O` kısayolu çalışmayabilir; mini pencere tepsi menüsünden de açılır.
 
-### Sonra (iki sistemde de)
+### macOS
+1. `Ajan.Ofisi_<sürüm>_universal.dmg` dosyasını aç ve **Ajan Ofisi**'ni **Applications** klasörüne sürükle.
+2. Uygulama imzasız olduğu için macOS ilk açılışta engeller. **Sistem Ayarları → Gizlilik ve Güvenlik**'te en altta **Yine de Aç**'a bas. Ya da Terminal'de:
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/Ajan Ofisi.app"
+   ```
+3. Veriler `~/Library/Application Support/com.fatihmbnn.ajanofisi` altında durur. Ajan Ofisi menü çubuğunda ikon olarak çalışır.
+
+### Sonra (her sistemde)
 1. Uygulamayı aç, **⚙ Ayarlar → Bağlantı → Hook'ları kur…** de. Ajan Ofisi `~/.claude/settings.json` dosyasında yapacağı değişikliği önce gösterir, onaylarsan **yedek alıp** yazar; diğer ayarlarına dokunmaz.
 2. Açık Claude Code oturumlarını yeniden başlat (yeni oturumlar olayları göndermeye başlar). Hook'lar olmadan da çalışır: oturumlar `~/.claude/projects` altındaki kayıtlardan birkaç saniye gecikmeyle görünür.
 
-Kendin derlemek istersen: `pnpm install` ve `pnpm tauri build` (Linux'ta önce `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`).
+### Kaynaktan derleme
+Gerekenler: [Node.js](https://nodejs.org) 20+, [pnpm](https://pnpm.io), [Rust](https://rustup.rs) ve [Tauri'nin sistem bağımlılıkları](https://v2.tauri.app/start/prerequisites/) (Linux'ta `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`, macOS'ta Xcode Command Line Tools).
+```bash
+pnpm install
+pnpm tauri build   # kurulum dosyaları src-tauri/target/release/bundle/ altına çıkar
+pnpm tauri dev     # geliştirme modu
+```
+
+Yeni sürüm yayınlamak için GitHub'da **Actions → Sürüm → Run workflow** çalıştır ya da `v0.1.1` gibi bir etiket gönder; üç sistemin dosyaları otomatik üretilip Releases'a eklenir.
 
 ### Gizlilik ve güvenlik
 
