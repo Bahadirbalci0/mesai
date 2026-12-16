@@ -33,14 +33,31 @@ pub fn hook_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}/hook")
 }
 
+/// Token written straight into the hook header. Windows passes it through a user environment
+/// variable (set with `setx`); Linux and macOS have no equivalent that reaches every terminal, so
+/// there the header carries the token itself (settings.json lives in the user's own home).
+static LITERAL_TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+pub fn use_literal_token(token: &str) {
+    let _ = LITERAL_TOKEN.set(token.to_string());
+}
+
 pub fn handler(port: u16) -> Value {
-    json!({
-        "type": "http",
-        "url": hook_url(port),
-        "timeout": 2,
-        "headers": { TOKEN_HEADER: format!("${TOKEN_ENV}") },
-        "allowedEnvVars": [TOKEN_ENV]
-    })
+    match LITERAL_TOKEN.get() {
+        Some(t) => json!({
+            "type": "http",
+            "url": hook_url(port),
+            "timeout": 2,
+            "headers": { TOKEN_HEADER: t }
+        }),
+        None => json!({
+            "type": "http",
+            "url": hook_url(port),
+            "timeout": 2,
+            "headers": { TOKEN_HEADER: format!("${TOKEN_ENV}") },
+            "allowedEnvVars": [TOKEN_ENV]
+        }),
+    }
 }
 
 /// Our handlers are recognised by their URL: `http://127.0.0.1:<port in range>/hook`.

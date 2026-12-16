@@ -13,6 +13,13 @@ pub fn db_path() -> Option<PathBuf> {
 
 /// Token for the X-Ajan-Ofisi header; generated once and kept in the app DB.
 pub fn ensure_token(db: &Db) -> String {
+    let t = ensure_token_inner(db);
+    #[cfg(not(windows))]
+    hi::use_literal_token(&t);
+    t
+}
+
+fn ensure_token_inner(db: &Db) -> String {
     if let Some(t) = db.get_setting("hook_token") {
         return t;
     }
@@ -118,7 +125,8 @@ pub fn status(db: &Db) -> HookStatus {
         installed_count: installed,
         expected_count: crate::hook_normalize::HOOK_EVENTS.len(),
         installed_other_port: other,
-        token_env_ok: user_env_token().as_deref() == Some(token.as_str()),
+        // outside Windows the token sits in the hook header itself (see hooks_installer)
+        token_env_ok: cfg!(not(windows)) || user_env_token().as_deref() == Some(token.as_str()),
         last_hook_event_at: db
             .conn
             .query_row("SELECT MAX(ts) FROM events WHERE source='hook'", [], |r| {

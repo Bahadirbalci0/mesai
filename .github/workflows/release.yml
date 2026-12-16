@@ -1,0 +1,56 @@
+# Builds the installers on GitHub and attaches them to a release:
+# Windows (NSIS .exe + .msi) and Linux (.AppImage, .deb, .rpm).
+# Run it from the Actions tab ("Sürüm" → Run workflow) or by pushing a tag like v0.1.1.
+name: Sürüm
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Linux bağımlılıkları
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "Ajan Ofisi v__VERSION__"
+          releaseBody: |
+            Windows: `Ajan Ofisi_…_x64-setup.exe` (önerilen) veya `.msi`.
+            Linux: `.AppImage` (her dağıtımda çalışır), `.deb` (Ubuntu/Debian) veya `.rpm` (Fedora).
+          releaseDraft: false
+          prerelease: false
