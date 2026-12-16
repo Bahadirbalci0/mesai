@@ -4,10 +4,13 @@ import {
   buildingSize,
   LOBBY_H,
   layoutBuilding,
+  lobbyBlocked,
   lobbyDecor,
+  lobbySeats,
   type PlacedRoom,
   type RoomInfo,
 } from "./building";
+import type { Tile } from "./path";
 import { type Camera, fit, pan, zoomAt } from "./camera";
 import { frameAt, lookFor } from "./characterArt";
 import { formatTokens } from "../format";
@@ -45,7 +48,7 @@ import {
 } from "./art";
 import { ROOM_H, ROOM_W, STATIONS } from "./room";
 import { binTile } from "./sim";
-import type { CharacterSim } from "./sim";
+import type { Character, CharacterSim, LobbyWorld } from "./sim";
 
 /** `color`: the user's room colour (Ayarlar → Odalar); otherwise one from the room id. */
 export type SceneRoom = RoomInfo & { activeSessions: number; color?: number };
@@ -68,6 +71,12 @@ export type Selection =
 export const CELEBRATION_MS = { commit: 2500, push: 3500, phase_done: 5000 } as const;
 const DESK_STATIONS = STATIONS.filter((s) => s.kind === "desk");
 const DOOR_Y = STATIONS.find((s) => s.kind === "door")!.y;
+const DOOR_X = STATIONS.find((s) => s.kind === "door")!.x;
+
+/** A character's building tile: lobby coordinates are the building's own (the lobby is row 0). */
+function worldOf(c: Character, r: PlacedRoom): Tile {
+  return c.lobby ? { x: c.x, y: c.y } : { x: r.ox + c.x, y: r.oy + c.y };
+}
 
 const ROOM_COLORS = [C.blue, C.green, C.rust, C.plum, C.forest, C.wood, C.pink, C.deepTeal];
 
@@ -250,10 +259,13 @@ export class OfficeScene {
     this.stand.zIndex = 5 * 100;
     this.objectLayer.addChild(this.stand);
     const decor = lobbyDecor(size.w);
+    this.sim?.setLobby(this.lobbyWorld(size.w));
+    this.decorDepth.clear();
     drawDecor(decor).forEach((g, i) => {
       const d = decor[i];
       const far = d.tiles.reduce((m, [x, y]) => Math.max(m, x + y), 0);
       g.zIndex = (far + 1) * 100;
+      for (const [x, y] of d.tiles) this.decorDepth.set(`${x},${y}`, g.zIndex);
       this.objectLayer.addChild(g);
     });
     this.trophy = new Graphics();
@@ -293,8 +305,21 @@ export class OfficeScene {
   // ---- characters ----
 
   /** Connect the character simulation. `frozen`: replay freeze frame, the clock never moves. */
+  /** Lobby furniture tile → its sprite depth (agents sitting on a sofa go in front). */
+  private decorDepth = new Map<string, number>();
+
+  /** The lobby for the simulation: idle agents take their break there (§5.7.9). */
+  private lobbyWorld(w: number): LobbyWorld {
+    const entry = new Map<string, Tile>();
+    for (const r of this.placed)
+      entry.set(r.id, { x: Math.min(w - 1, r.ox + DOOR_X), y: LOBBY_H - 1 });
+    return { w, h: LOBBY_H, blocked: lobbyBlocked(w), seats: lobbySeats(w), entry };
+  }
+
   attachSim(sim: CharacterSim, clock: () => number, frozen = false) {
     this.sim = sim;
+    if (this.placed.length)
+      sim.setLobby(this.lobbyWorld(buildingSize(Math.max(1, this.placed.length)).w));
     this.clock = clock;
     this.frozen = frozen;
     this.wake();
@@ -370,13 +395,16 @@ export class OfficeScene {
         v.drawn = drawn;
         changed = true;
       }
-      const gx = r.ox + c.x;
-      const gy = r.oy + c.y;
+      const { x: gx, y: gy } = worldOf(c, r);
       const p = toScreen(gx + 0.5, gy + 0.5);
       const placed = `${p.x},${p.y}`;
       if (placed !== v.placed) {
         v.g.position.set(p.x, p.y);
-        v.g.zIndex = Math.floor((gx + gy) * 100) + 50;
+        // seated on a lobby sofa: drawn just in front of the sofa sprite (one sprite, deep)
+        const seat = c.lobby
+          ? this.decorDepth.get(`${Math.round(gx)},${Math.round(gy)}`)
+          : undefined;
+        v.g.zIndex = seat !== undefined ? seat + 10 : Math.floor((gx + gy) * 100) + 50;
         v.placed = placed;
         changed = true;
       }
@@ -996,7 +1024,8 @@ export class OfficeScene {
       .filter((c) => c.agentId && !c.gone && rooms.has(c.projectId))
       .map((c) => {
         const r = rooms.get(c.projectId)!;
-        const p = toScreen(r.ox + c.x + 0.5, r.oy + c.y + 0.5);
+        const g = worldOf(c, r);
+        const p = toScreen(g.x + 0.5, g.y + 0.5);
         const w = measure(ellipsize(c.agentType, 70)) + 4;
         return { id: c.id, x: Math.round(p.x - w / 2), y: Math.round(p.y), w };
       })
@@ -1118,7 +1147,8 @@ export class OfficeScene {
     const c = this.sim?.chars.get(sessionId);
     const r = c && this.placed.find((p) => p.id === c.projectId);
     if (!c || !r) return;
-    const p = toScreen(r.ox + c.x + 0.5, r.oy + c.y + 0.5);
+    const g = worldOf(c, r);
+    const p = toScreen(g.x + 0.5, g.y + 0.5);
     this.userTouchedCamera = true;
     this.setCamera({
       zoom,

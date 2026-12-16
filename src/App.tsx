@@ -18,6 +18,7 @@ import { DetailPanel } from "./ui/DetailPanel";
 import { SettingsPanel } from "./ui/Settings";
 import { MiniChrome } from "./ui/MiniChrome";
 import { StatusBar } from "./ui/StatusBar";
+import { AgentsPanel } from "./ui/AgentsPanel";
 import { type UsageReport, UsagePanel } from "./ui/UsagePanel";
 import { GazettePanel } from "./ui/GazettePanel";
 import { type Board, type Celebration, useBoards } from "./boards";
@@ -323,7 +324,7 @@ export default function App() {
   return <MainChrome hostRef={hostRef} sceneRef={sceneRef} panel={panel} setPanel={setPanel} />;
 }
 
-type Panel = "debug" | "hooks" | "usage" | "gazette" | "trophies" | null;
+type Panel = "debug" | "hooks" | "usage" | "gazette" | "trophies" | "agents" | null;
 
 function MainChrome({
   hostRef,
@@ -488,6 +489,16 @@ function MainChrome({
           📊 Kullanım
         </button>
         <button
+          className={panel === "agents" ? "on" : ""}
+          data-testid="agents-button"
+          onClick={() => {
+            setSel(null);
+            setPanel((p) => (p === "agents" ? null : "agents"));
+          }}
+        >
+          🤖 Ajanlar
+        </button>
+        <button
           className={panel === "debug" ? "on" : ""}
           onClick={() => {
             setSel(null);
@@ -510,6 +521,7 @@ function MainChrome({
       {sel && !panel && <DetailPanel sel={sel} onClose={() => setSel(null)} />}
       {panel === "debug" && <DebugPanel />}
       {panel === "usage" && <UsagePanel onClose={() => setPanel(null)} demo={demoUsage} />}
+      {panel === "agents" && <AgentsPanel onClose={() => setPanel(null)} demo={!!replayOpts} />}
       {panel === "gazette" && <GazettePanel onClose={() => setPanel(null)} demo={!!replayOpts} />}
       {panel === "trophies" && (
         <AchievementsPanel onClose={() => setPanel(null)} demo={!!replayOpts} />

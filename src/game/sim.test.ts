@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ToolCategory } from "../types";
-import { BALLOON_FULL_MS, CHAT_RANGE, CHATTER, CharacterSim, COFFEE_AFTER_MS } from "./sim";
+import {
+  BALLOON_FULL_MS,
+  CHAT_RANGE,
+  CHATTER,
+  CharacterSim,
+  COFFEE_AFTER_MS,
+  LOBBY_AFTER_MS,
+} from "./sim";
+import { LOBBY_H, lobbyBlocked, lobbySeats } from "./building";
 import { STATIONS } from "./room";
 
 const acc = (id: string) => STATIONS.find((s) => s.id === id)!.access;
@@ -338,5 +346,107 @@ describe("idle life (§5.7.9)", () => {
     wait(6000);
     expect(a.mode).toBe("desk");
     expect(a.fast).toBe(false);
+  });
+});
+
+describe("lobby break", () => {
+  const withLobby = () => {
+    const s = setup();
+    s.sim.setLobby({
+      w: 40,
+      h: LOBBY_H,
+      blocked: lobbyBlocked(40),
+      seats: lobbySeats(40),
+      entry: new Map([["p", { x: 13, y: LOBBY_H - 1 }]]),
+    });
+    return s;
+  };
+
+  it("an idle agent goes from the coffee machine down to a lobby seat", () => {
+    const { sim, ev, wait } = withLobby();
+    ev("session_start");
+    wait(10_000);
+    ev("idle");
+    wait(COFFEE_AFTER_MS + 10_000);
+    expect(sim.chars.get("s1")!.mode).toBe("coffee");
+    expect(sim.chars.get("s1")!.lobby).toBe(false);
+    wait(LOBBY_AFTER_MS + 20_000);
+    const c = sim.chars.get("s1")!;
+    expect(c.lobby).toBe(true);
+    expect(c.mode).toBe("lounge");
+    const seat = lobbySeats(40).find(
+      (s) => (s.onto ?? s.access).x === c.x && (s.onto ?? s.access).y === c.y,
+    );
+    expect(seat).toBeDefined();
+    expect(c.anim).toBe(seat!.anim);
+  });
+
+  it("new work calls it back to the room, and a permission request brings it to its desk", () => {
+    const { sim, ev, tool, wait, at } = withLobby();
+    ev("session_start");
+    wait(10_000);
+    ev("idle");
+    wait(COFFEE_AFTER_MS + LOBBY_AFTER_MS + 30_000);
+    expect(sim.chars.get("s1")!.lobby).toBe(true);
+    tool("read");
+    wait(20_000);
+    expect(sim.chars.get("s1")!.lobby).toBe(false);
+    expect(at()).toEqual(acc("bookshelf"));
+
+    ev("idle");
+    wait(COFFEE_AFTER_MS + LOBBY_AFTER_MS + 30_000);
+    expect(sim.chars.get("s1")!.lobby).toBe(true);
+    ev("permission_wait", { tool: { name: "Bash", category: "bash", summary: "git push" } });
+    wait(20_000);
+    expect(sim.chars.get("s1")!.lobby).toBe(false);
+    expect(at()).toEqual(acc("desk0"));
+    expect(sim.chars.get("s1")!.waiting).toBe(true);
+  });
+
+  it("an agent that ends its session in the lobby leaves from there", () => {
+    const { sim, ev, wait } = withLobby();
+    ev("session_start");
+    wait(10_000);
+    ev("idle");
+    wait(COFFEE_AFTER_MS + LOBBY_AFTER_MS + 30_000);
+    ev("session_end");
+    wait(20_000);
+    const c = sim.chars.get("s1");
+    expect(!c || c.gone).toBe(true);
+  });
+
+  it("agents from different rooms share the lobby without sharing a seat", () => {
+    const s = setup();
+    s.sim.setLobby({
+      w: 40,
+      h: LOBBY_H,
+      blocked: lobbyBlocked(40),
+      seats: lobbySeats(40),
+      entry: new Map([
+        ["p", { x: 13, y: LOBBY_H - 1 }],
+        ["q", { x: 33, y: LOBBY_H - 1 }],
+      ]),
+    });
+    const evq = (kind: string, sid: string, projectId: string) =>
+      s.sim.apply({ kind, sessionId: sid, projectId } as never, s.sim.now);
+    for (const [sid, pid] of [
+      ["a", "p"],
+      ["b", "p"],
+      ["c", "q"],
+    ]) {
+      evq("session_start", sid, pid);
+    }
+    s.wait(10_000);
+    for (const [sid, pid] of [
+      ["a", "p"],
+      ["b", "p"],
+      ["c", "q"],
+    ])
+      evq("idle", sid, pid);
+    s.wait(COFFEE_AFTER_MS + LOBBY_AFTER_MS + 40_000);
+    const cs = ["a", "b", "c"].map((id) => s.sim.chars.get(id)!);
+    expect(cs.every((c) => c.lobby)).toBe(true);
+    const spots = new Set(cs.map((c) => `${Math.round(c.x)},${Math.round(c.y)}`));
+    expect(spots.size).toBe(3);
   });
 });

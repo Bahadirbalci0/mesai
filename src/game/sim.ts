@@ -3,6 +3,7 @@
 import chatter from "./chatter.tr.json";
 import type { AgentEvent, ToolCategory } from "../types";
 import { findPath, key, nearestFree, type Tile } from "./path";
+import type { LobbySeat } from "./building";
 import type { IconName } from "./pixelFont";
 import {
   blockedTiles,
@@ -55,10 +56,47 @@ export function iconFor(category: ToolCategory): IconName {
   return m[category] ?? "other";
 }
 
-type Mode = "walking" | "working" | "desk" | "error" | "coffee" | "wander" | "chat" | "leaving";
+type Mode =
+  | "walking"
+  | "working"
+  | "desk"
+  | "error"
+  | "coffee"
+  | "wander"
+  | "chat"
+  | "leaving"
+  /** Going down to the lobby / sitting there / walking back up to the room. */
+  | "toLobby"
+  | "lounge"
+  | "toRoom";
 
 /** Modes of a character with nothing to do (§5.7.9): they may wander and chat. */
-const IDLE_MODES: ReadonlySet<Mode> = new Set<Mode>(["coffee", "wander", "chat"]);
+const IDLE_MODES: ReadonlySet<Mode> = new Set<Mode>([
+  "coffee",
+  "wander",
+  "chat",
+  "toLobby",
+  "lounge",
+]);
+
+type Arrive = {
+  mode: Mode;
+  anim: Anim;
+  place: string;
+  face: Tile | null;
+  /** Last step onto a furniture tile (a lobby sofa) that paths otherwise avoid. */
+  onto?: Tile | null;
+};
+
+/** The lobby as the characters see it (set by the scene; null: no lobby, e.g. tests). */
+export type LobbyWorld = {
+  w: number;
+  h: number;
+  blocked: ReadonlySet<string>;
+  seats: LobbySeat[];
+  /** Lobby tile where a room's characters come out (its door side). */
+  entry: Map<string, Tile>;
+};
 
 export type Character = {
   /** Map key: the session id for a main character, `${sessionId}#${agentId}` for a subagent. */
@@ -72,15 +110,20 @@ export type Character = {
   /** Arrival order among the session's subagents (name tags alternate height by it). */
   slot: number;
   projectId: string;
-  /** Continuous tile position inside the room. */
+  /** Continuous tile position inside the room, or in the lobby while `lobby` is set. */
   x: number;
   y: number;
+  lobby: boolean;
+  /** Where to go once back in the room (the job that called the character back). */
+  back: { target: Tile; arrive: Arrive; own: boolean } | null;
+  /** Idle break moves to the lobby at this time. */
+  lobbyAt: number | null;
   dir: Dir;
   anim: Anim;
   mode: Mode;
   path: Tile[];
   /** What happens on arrival. */
-  arrive: { mode: Mode; anim: Anim; place: string; face: Tile | null } | null;
+  arrive: Arrive | null;
   /** Station / place name the character is at or heading to (Turkish label). */
   place: string;
   desk: number | null;
@@ -168,6 +211,8 @@ const STEP_MS = 50;
 export const LINGER_MS = 1500;
 export const ERROR_MS = 1000;
 export const COFFEE_AFTER_MS = 60_000;
+/** After this much more idle time at the coffee machine the agent goes down to the lobby. */
+export const LOBBY_AFTER_MS = 60_000;
 const DOOR = STATIONS.find((s) => s.kind === "door")!;
 export const DESKS = STATIONS.filter((s) => s.kind === "desk");
 const COFFEE = STATIONS.find((s) => s.kind === "coffee")!;
@@ -257,6 +302,22 @@ export class CharacterSim {
   private trace: TraceEntry[] = [];
   onTrace: ((e: TraceEntry) => void) | null = null;
   overrides?: Record<string, string>;
+  private lobbyWorld: LobbyWorld | null = null;
+
+  /** The scene tells the simulation where the lobby is (null: idle agents stay in their room). */
+  setLobby(l: LobbyWorld | null) {
+    this.lobbyWorld = l;
+    if (l) return;
+    // no lobby any more: whoever is down there is back in the room at the door
+    for (const c of this.chars.values())
+      if (c.lobby) {
+        c.lobby = false;
+        c.x = DOOR.x;
+        c.y = DOOR.y;
+        c.path = [];
+        this.goDesk(c, "sit");
+      }
+  }
 
   get now() {
     return this.t;
@@ -364,7 +425,10 @@ export class CharacterSim {
         c.job = text;
       }
     }
-    if (e.kind !== "notification") c.doneAt = null;
+    if (e.kind !== "notification") {
+      c.doneAt = null;
+      c.lobbyAt = null;
+    }
     switch (e.kind) {
       case "prompt":
         c.idleSince = null;
@@ -395,7 +459,10 @@ export class CharacterSim {
         c.waiting = true;
         const what = e.tool?.summary || e.tool?.name;
         this.say(c, "hand", what ? `Onay: ${what}` : "Onay bekliyor", true);
-        this.stopAtTile(c);
+        if (c.lobby || c.mode === "toLobby" || c.arrive?.mode === "toLobby") {
+          c.fast = true;
+          this.goDesk(c, "sit");
+        } else this.stopAtTile(c);
         break;
       }
       case "idle":
@@ -541,6 +608,7 @@ export class CharacterSim {
         c.cheerUntil !== null && c.cheerUntil > this.t ? c.cheerUntil : null,
         c.wanderAt,
         c.chatUntil,
+        c.lobbyAt,
       ];
       for (const d of cands) if (d !== null && (best === null || d < best)) best = d;
     }
@@ -566,6 +634,7 @@ export class CharacterSim {
         this.t >= c.idleSince + COFFEE_AFTER_MS
       ) {
         c.idleSince = null;
+        c.lobbyAt = this.t + LOBBY_AFTER_MS;
         c.job = "kahve molası";
         this.goTo(c, COFFEE.access, {
           mode: "coffee",
@@ -574,6 +643,73 @@ export class CharacterSim {
           face: faceTile(COFFEE),
         });
       }
+      if (c.lobbyAt !== null && this.t >= c.lobbyAt) {
+        // chatting or still walking: try again a moment later
+        if (c.mode === "chat" || c.path.length) c.lobbyAt = this.t + 3000;
+        else {
+          c.lobbyAt = null;
+          if (
+            this.lobbyWorld &&
+            !c.agentId &&
+            !c.lobby &&
+            !c.waiting &&
+            !c.alert &&
+            (c.mode === "coffee" || c.mode === "wander")
+          )
+            this.goLobby(c);
+        }
+      }
+    }
+  }
+
+  /** Idle break (§5.7.9): out of the door, down to a seat in the lobby. */
+  private goLobby(c: Character) {
+    c.job = "lobide mola";
+    c.wanderAt = null;
+    this.goTo(c, DOOR.access, { mode: "toLobby", anim: "walk", place: "lobi", face: null }, true);
+    c.mode = "toLobby";
+  }
+
+  private lobbyEntry(c: Character): Tile {
+    const l = this.lobbyWorld!;
+    const e = l.entry.get(c.projectId) ?? { x: 0, y: l.h - 1 };
+    return nearestFree(e, l.blocked, new Set(), l.w, l.h) ?? e;
+  }
+
+  /** A free seat in the lobby, picked deterministically (different agents spread out). */
+  private freeSeat(c: Character): LobbySeat | null {
+    const l = this.lobbyWorld!;
+    const taken = this.taken(c);
+    const free = l.seats.filter(
+      (s) => !taken.has(key(s.access)) && !(s.onto && taken.has(key(s.onto))),
+    );
+    if (!free.length) return null;
+    return free[Math.floor(rand(`${c.id}seat${this.t}`) * free.length)];
+  }
+
+  private goSeat(c: Character) {
+    const s = this.freeSeat(c);
+    if (s) {
+      this.goTo(
+        c,
+        s.access,
+        { mode: "lounge", anim: s.anim, place: s.place, face: s.face, onto: s.onto },
+        true,
+      );
+      return;
+    }
+    const l = this.lobbyWorld!;
+    const t = this.freeTileNear(
+      {
+        x: Math.floor(rand(`${c.id}lx${this.t}`) * l.w),
+        y: Math.floor(rand(`${c.id}ly${this.t}`) * l.h),
+      },
+      c,
+    );
+    if (t) this.goTo(c, t, { mode: "lounge", anim: "idle", place: "lobide", face: null });
+    else {
+      c.mode = "lounge";
+      c.anim = "idle";
     }
   }
 
@@ -606,6 +742,32 @@ export class CharacterSim {
     c.mode = a.mode;
     if (a.mode === "coffee" || a.mode === "wander")
       c.wanderAt = this.t + 6000 + rand(`${c.id}@${this.t}`) * 6000;
+    if (a.mode === "lounge") c.wanderAt = this.t + 15000 + rand(`${c.id}@${this.t}`) * 15000;
+    if (a.mode === "toLobby") {
+      if (!this.lobbyWorld) {
+        this.goDesk(c, "sit");
+        return;
+      }
+      c.lobby = true;
+      const e = this.lobbyEntry(c);
+      c.x = e.x;
+      c.y = e.y;
+      this.log(c, "lobiye indi");
+      this.goSeat(c);
+      return;
+    }
+    if (a.mode === "toRoom") {
+      c.lobby = false;
+      c.x = DOOR.x;
+      c.y = DOOR.y;
+      this.log(c, "odasına döndü");
+      const b = c.back;
+      c.back = null;
+      c.fast = true;
+      if (b) this.goTo(c, b.target, b.arrive, b.own);
+      else this.goDesk(c, "sit");
+      return;
+    }
     c.anim = a.anim;
     if (a.face) c.dir = dirOf(Math.sign(a.face.x - c.x), Math.sign(a.face.y - c.y)) ?? c.dir;
     if (a.mode === "leaving") {
@@ -636,6 +798,9 @@ export class CharacterSim {
       projectId,
       x: DOOR.x,
       y: DOOR.y,
+      lobby: false,
+      back: null,
+      lobbyAt: null,
       dir: "NW",
       anim: "idle",
       mode: "desk",
@@ -790,12 +955,13 @@ export class CharacterSim {
       !c.waiting &&
       !c.alert &&
       !c.path.length &&
-      (c.mode === "coffee" || c.mode === "wander") &&
+      (c.mode === "coffee" || c.mode === "wander" || c.mode === "lounge") &&
       this.t - c.lastChat >= CHAT_COOLDOWN_MS;
     for (const a of chars) {
       if (!free(a)) continue;
       for (const b of chars) {
-        if (b === a || b.projectId !== a.projectId || !free(b)) continue;
+        if (b === a || !free(b)) continue;
+        if (a.lobby !== b.lobby || (!a.lobby && b.projectId !== a.projectId)) continue;
         if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > CHAT_RANGE) continue;
         this.startChat(a, b);
         break;
@@ -803,11 +969,17 @@ export class CharacterSim {
     }
     for (const c of chars) {
       if (c.wanderAt === null || this.t < c.wanderAt || c.path.length) continue;
-      if (c.mode !== "coffee" && c.mode !== "wander") {
+      if (c.mode !== "coffee" && c.mode !== "wander" && c.mode !== "lounge") {
         c.wanderAt = null;
         continue;
       }
       c.wanderAt = null;
+      if (c.lobby) {
+        // in the lobby: now and then another seat, otherwise stay put
+        if (rand(`${c.id}%${this.t}`) < 0.4) this.goSeat(c);
+        else c.wanderAt = this.t + 12000 + rand(`${c.id}w${this.t}`) * 12000;
+        continue;
+      }
       const r = rand(`${c.id}#${this.t}`);
       if (r < 0.2) {
         c.job = "kahve molası";
@@ -860,7 +1032,7 @@ export class CharacterSim {
     const o = c.chatWith ? this.chars.get(c.chatWith) : undefined;
     for (const x of [c, o]) {
       if (!x || x.mode !== "chat") continue;
-      x.mode = "wander";
+      x.mode = x.lobby ? "lounge" : "wander";
       x.anim = "idle";
       x.chatWith = null;
       x.chatUntil = null;
@@ -904,7 +1076,8 @@ export class CharacterSim {
   private taken(c: Character): Set<string> {
     const out = new Set<string>();
     for (const o of this.chars.values()) {
-      if (o === c || o.projectId !== c.projectId || o.gone) continue;
+      if (o === c || o.gone || o.lobby !== c.lobby) continue;
+      if (!c.lobby && o.projectId !== c.projectId) continue;
       const dest = o.path.length
         ? o.path[o.path.length - 1]
         : { x: Math.round(o.x), y: Math.round(o.y) };
@@ -914,17 +1087,33 @@ export class CharacterSim {
   }
 
   private freeTileNear(t: Tile, c: Character): Tile | null {
-    return nearestFree(t, BLOCKED, this.taken(c), ROOM_W, ROOM_H);
+    const g = this.grid(c);
+    return nearestFree(t, g.blocked, this.taken(c), g.w, g.h);
   }
 
-  private goTo(c: Character, target: Tile, arrive: NonNullable<Character["arrive"]>, own = false) {
+  private grid(c: Character): { blocked: ReadonlySet<string>; w: number; h: number } {
+    const l = this.lobbyWorld;
+    return c.lobby && l ? l : { blocked: BLOCKED, w: ROOM_W, h: ROOM_H };
+  }
+
+  private goTo(c: Character, target: Tile, arrive: Arrive, own = false) {
+    if (c.lobby && this.lobbyWorld && arrive.mode !== "lounge" && arrive.mode !== "toRoom") {
+      // called back from the lobby: walk to the lobby's room side first, then on from the door
+      if (arrive.mode !== "leaving") c.back = { target, arrive, own };
+      target = this.lobbyEntry(c);
+      if (arrive.mode !== "leaving")
+        arrive = { mode: "toRoom", anim: "walk", place: "odasına dönüyor", face: null };
+      own = true;
+    }
     // own tiles (desk, door) are never "taken" by others' claims in a way that matters
     const dest = own ? target : (this.freeTileNear(target, c) ?? target);
     c.until = null;
     const from = c.path.length ? c.path[0] : { x: Math.round(c.x), y: Math.round(c.y) };
     const prefix = c.path.length ? [c.path[0]] : [];
-    const rest = findPath(from, dest, BLOCKED, ROOM_W, ROOM_H);
+    const g = this.grid(c);
+    const rest = findPath(from, dest, g.blocked, g.w, g.h);
     c.path = [...prefix, ...rest];
+    if (arrive.onto) c.path.push(arrive.onto);
     c.place = arrive.place;
     if (!c.path.length) {
       c.arrive = arrive;

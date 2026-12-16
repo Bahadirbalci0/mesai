@@ -114,9 +114,10 @@ pub fn repair_if_corrupt(path: &Path) -> Option<std::path::PathBuf> {
     }
     {
         let conn = Connection::open(path).ok()?;
+        // only a verdict from SQLite counts: a busy or unreadable file is not "damaged"
         let ok: String = conn
             .query_row("PRAGMA quick_check(1)", [], |r| r.get(0))
-            .unwrap_or_default();
+            .ok()?;
         if ok == "ok" {
             return None;
         }
@@ -198,6 +199,12 @@ impl Db {
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(SCHEMA)?;
         Ok(Db { conn })
+    }
+
+    /// Fold the write-ahead log into the main file (cheap when there is little to copy). Keeps
+    /// the main file current, so a damaged or lost log costs minutes of events, not days.
+    pub fn checkpoint(&self) {
+        let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
     }
 
     pub fn open_in_memory() -> rusqlite::Result<Db> {
@@ -743,10 +750,14 @@ mod real_copy {
         println!("repaired: {:?}", super::repair_if_corrupt(&p));
         let c = rusqlite::Connection::open(&p).unwrap();
         for t in super::TABLES {
-            let n: i64 = c.query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0)).unwrap();
+            let n: i64 = c
+                .query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0))
+                .unwrap();
             println!("{t:14} {n}");
         }
-        let ok: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+        let ok: String = c
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap();
         println!("integrity {ok}");
     }
 }

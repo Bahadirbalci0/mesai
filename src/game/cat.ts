@@ -1,6 +1,6 @@
 // The office cat (§5.7.8): one cat for the whole building, a small priority behaviour tree.
 // Pure and deterministic (world tiles, simulation time), so replays freeze the same way.
-import { LOBBY_H, lobbyDecor, type PlacedRoom } from "./building";
+import { BASKET, ELEVATOR, LOBBY_H, STAND, TROPHY, lobbyDecor, type PlacedRoom } from "./building";
 import { findPath, key, nearestFree, type Tile } from "./path";
 import { blockedTiles, ROOM_H, ROOM_W, STATIONS } from "./room";
 import { rand, type Character } from "./sim";
@@ -18,12 +18,8 @@ export type CatWorld = {
   night: boolean;
 };
 
-/** Lobby basket and the newspaper stand (stand is not walkable). */
-export const BASKET: Tile = { x: 6, y: 2 };
-export const STAND: Tile = { x: 2, y: 2 };
-export const TROPHY: Tile = { x: 9, y: 1 };
-/** Elevator to the Archive floor (§5.3), two tiles on the lobby's back edge. */
-export const ELEVATOR: Tile = { x: 3, y: 0 };
+/** Lobby basket, newspaper stand, trophy case, elevator: defined with the lobby layout. */
+export { BASKET, ELEVATOR, STAND, TROPHY };
 
 const SPEED = 3; // tiles / s
 const STEP_MS = 50;
@@ -141,7 +137,9 @@ export class CatSim {
 
   private world(c: Character, rooms: PlacedRoom[]): Tile | null {
     const r = rooms.find((x) => x.id === c.projectId);
-    return r ? { x: r.ox + Math.round(c.x), y: r.oy + Math.round(c.y) } : null;
+    if (!r) return null;
+    if (c.lobby) return { x: Math.round(c.x), y: Math.round(c.y) };
+    return { x: r.ox + Math.round(c.x), y: r.oy + Math.round(c.y) };
   }
 
   /** The behaviour tree: alarm > waiting > night > plan (rub / sleep spot). */

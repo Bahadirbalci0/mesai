@@ -22,7 +22,8 @@ canvas {
 
 .debug {
   position: absolute;
-  top: 0;
+  /* below the toolbar (top right), so a panel's title and ✕ are never under its buttons */
+  top: 44px;
   right: 0;
   bottom: 0;
   width: min(720px, 60vw);
@@ -606,4 +607,65 @@ canvas {
 }
 .settings .sw.on {
   outline: 2px solid #fee761;
+}
+
+/* Ajanlar panel */
+.agents {
+  width: min(620px, 58vw);
+}
+.agents .search {
+  width: 100%;
+  margin: 4px 0 6px;
+  padding: 5px 8px;
+  background: #262b44;
+  color: #e8e8f0;
+  border: 1px solid #3a4466;
+}
+.agents .agent {
+  padding: 7px 9px;
+  margin: 5px 0;
+  background: #1f1b33;
+  border: 1px solid #2e3456;
+}
+.agents .agent-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.agents .agent-name {
+  font-weight: 600;
+  color: #fee761;
+}
+.agents .agent-use {
+  margin-left: auto;
+  color: #8b9bb4;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.agents .chip {
+  font-size: 11px;
+  padding: 0 5px;
+  border: 1px solid #3a4466;
+  color: #c0cbdc;
+}
+.agents .agent-desc,
+.agents .agent-tasks {
+  margin: 4px 0 0;
+  line-height: 1.4;
+}
+.agents .agent-tasks {
+  font-size: 12px;
+  color: #c0cbdc;
+}
+.agents .link {
+  margin-left: 6px;
+  background: none;
+  border: none;
+  color: #2ce8f5;
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+.agents .err {
+  color: #e43b44;
 }

@@ -341,3 +341,27 @@ pub fn sound_pack_add(
     let dir = sounds_dir(&app).ok_or("veri klasörü yok")?;
     crate::sounds::add(&dir, &name, &files)
 }
+
+/// "Ajanlar" panel: every installed subagent with what it does and how often it ran (30 days).
+#[tauri::command]
+pub async fn agents_list(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<crate::agents::AgentInfo>, String> {
+    let db_path = state.db_path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let claude = dirs::home_dir()
+            .ok_or("ev klasörü bulunamadı")?
+            .join(".claude");
+        let projects: Vec<(String, String)> = crate::db::Db::open(&db_path)
+            .and_then(|db| db.projects())
+            .map(|ps| ps.into_iter().map(|p| (p.name, p.root)).collect())
+            .unwrap_or_default();
+        let since = now_ms() - 30 * 86_400_000;
+        let usage = crate::transcript::projects_dir()
+            .map(|r| crate::agents::usage_from_transcripts(&r, since))
+            .unwrap_or_default();
+        Ok(crate::agents::list(&claude, &projects, usage))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

@@ -1,4 +1,5 @@
 pub mod achievements;
+pub mod agents;
 pub mod boards;
 pub mod commands;
 pub mod db;
@@ -38,6 +39,11 @@ pub struct AppState {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // one Ajan Ofisi at a time: a second start (Start menu while it sits in the tray)
+        // only shows the running one, so two processes never write the same database
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            windows::show_main(app);
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -129,6 +135,16 @@ pub fn run() {
                 Some(vec![windows::AUTOSTART_ARG]),
             ))?;
             windows::setup(app)?;
+            // every few minutes the write-ahead log goes into the main file (see Db::checkpoint)
+            let ing_ck = ingestor.clone();
+            std::thread::spawn(move || {
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(300));
+                    if let Ok(i) = ing_ck.lock() {
+                        i.db.checkpoint();
+                    }
+                }
+            });
             let handle = app.handle().clone();
             let hub2 = hub.clone();
             std::thread::spawn(move || {
@@ -156,6 +172,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_debug_snapshot,
+            commands::agents_list,
             commands::hooks_status,
             commands::hooks_preview,
             commands::hooks_apply,
@@ -191,10 +208,12 @@ pub fn run() {
                     .app_data_dir()
                     .ok()
                     .map(|d| d.join("ajan-ofisi.db"));
-                if let Some(db) = path.and_then(|p| db::Db::open(&p).ok())
-                    && let Some(r) = hooks_ops::on_exit(&db)
-                {
-                    eprintln!("auto hook removal: {r:?}");
+                if let Some(db) = path.and_then(|p| db::Db::open(&p).ok()) {
+                    if let Some(r) = hooks_ops::on_exit(&db) {
+                        eprintln!("auto hook removal: {r:?}");
+                    }
+                    // leave the main file complete: the log is folded in before the app goes
+                    db.checkpoint();
                 }
             }
         });
