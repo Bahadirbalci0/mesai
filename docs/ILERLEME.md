@@ -85,6 +85,11 @@
 - Geçici klasörlerdeki oturumlar (`%TEMP%`, `/tmp`; test ve deneme oturumları) oda olarak gösterilmiyor; kayıtları silinmiyor. Ayarlar → Odalar'da her oda için "Gizle" var. Claude masaüstünün `scratch-workspaces` oturumları gerçek konuşma olduğu için oda olarak kalıyor.
 - visual-qa sonrası: mini pencere 420×300 (bir oda 1×'de tam sığıyor), balonlar saçın üstünde, sayaç panosu duvarın içinde, tabela "AJAN OFİSİ · LOBİ" / "ARŞİV KATI", arkadan bakan karakterde kulaklar görünür ve kitap gizli, saat raftan uzak.
 
+## Sürüm dağıtımı
+- GitHub Actions `Sürüm` akışı (`.github/workflows/release.yml`): Actions'tan elle ya da `v*` etiketiyle çalışır, Windows (`.exe`, `.msi`) ve Linux (`.AppImage`, `.deb`, `.rpm`) dosyalarını üretip Releases'a ekler. İlk sürüm `v0.1.0` yayında.
+- Linux'ta hook token'ı ortam değişkeni yerine doğrudan hook başlığına yazılıyor (Windows'taki `setx`'in Linux'ta karşılığı yok).
+- ⚠️ Linux sürümü yalnızca derlendi; gerçek bir Linux masaüstünde açılıp denenmedi.
+
 ## Faz 11 kabul kontrolü
 - ✅ **§12 bütçesi ölçülerek raporlandı** (release derlemesi, bu bilgisayar: 20 iş parçacıklı CPU, RTX 4060; ölçüm betikleri `tools/perf_idle.ps1`, `tools/perf_latency.py`, `tests/perf/`):
 

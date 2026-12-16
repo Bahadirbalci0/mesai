@@ -27,11 +27,23 @@ Her şey yerel çalışır: dış servis, hesap veya ücretli API yok.
 
 ## Kurulum
 
-1. `Ajan Ofisi_<sürüm>_x64-setup.exe` kurulum dosyasını çalıştır (`pnpm tauri build` ile `src-tauri/target/release/bundle/nsis/` altında üretilir) (yönetici izni gerekmez, kullanıcı klasörüne kurulur). İstersen `.msi` de var.
-2. Uygulamayı aç, **⚙ Ayarlar → Bağlantı → Hook'ları kur…** de. Ajan Ofisi `~/.claude/settings.json` dosyasında yapacağı değişikliği önce gösterir, onaylarsan **yedek alıp** yazar; diğer ayarlarına dokunmaz.
-3. Açık Claude Code oturumlarını yeniden başlat (yeni oturumlar olayları göndermeye başlar). Hook'lar olmadan da çalışır: oturumlar `~/.claude/projects` altındaki kayıtlardan birkaç saniye gecikmeyle görünür.
+Kurulum dosyaları GitHub'da **Releases** bölümünde (`Ajan Ofisi v<sürüm>`). Yeni sürüm için Actions sekmesinde **Sürüm → Run workflow** çalıştırılır ya da `v0.1.1` gibi bir etiket gönderilir; Windows ve Linux dosyaları otomatik üretilir. Depo gizli olduğu için dosyaları yalnızca depoya erişimi olanlar indirebilir.
 
-Windows 10'da WebView2 yoksa kurulum onu Microsoft'tan indirir (Windows 11'de hazır gelir).
+### Windows
+1. `Ajan.Ofisi_<sürüm>_x64-setup.exe` dosyasını çalıştır (yönetici izni gerekmez, kullanıcı klasörüne kurulur). İstersen `.msi` de var. Güncellemek için yeni sürümü eskisinin üzerine kurman yeterli; veriler `%APPDATA%\com.fatihmbnn.ajanofisi` altında kalır.
+2. Windows 10'da WebView2 yoksa kurulum onu Microsoft'tan indirir (Windows 11'de hazır gelir).
+
+### Linux
+- **AppImage** (her dağıtım): `chmod +x Ajan.Ofisi_<sürüm>_amd64.AppImage` ve çalıştır.
+- **Ubuntu / Debian:** `sudo apt install ./Ajan.Ofisi_<sürüm>_amd64.deb`
+- **Fedora:** `sudo dnf install ./Ajan.Ofisi-<sürüm>-1.x86_64.rpm`
+- Tepsi ikonu için masaüstünde AppIndicator desteği gerekir (GNOME'da "AppIndicator" uzantısı). Wayland'de `Ctrl+Alt+O` kısayolu çalışmayabilir; mini pencere tepsi menüsünden de açılır.
+
+### Sonra (iki sistemde de)
+1. Uygulamayı aç, **⚙ Ayarlar → Bağlantı → Hook'ları kur…** de. Ajan Ofisi `~/.claude/settings.json` dosyasında yapacağı değişikliği önce gösterir, onaylarsan **yedek alıp** yazar; diğer ayarlarına dokunmaz.
+2. Açık Claude Code oturumlarını yeniden başlat (yeni oturumlar olayları göndermeye başlar). Hook'lar olmadan da çalışır: oturumlar `~/.claude/projects` altındaki kayıtlardan birkaç saniye gecikmeyle görünür.
+
+Kendin derlemek istersen: `pnpm install` ve `pnpm tauri build` (Linux'ta önce `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`).
 
 ### Gizlilik ve güvenlik
 
