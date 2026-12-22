@@ -1,5 +1,7 @@
 # Mesai
 
+**Türkçe** | [English](README.en.md)
+
 Bilgisayarındaki tüm Claude Code oturumlarını izometrik, pixel-art bir ofiste canlı gösteren Windows masaüstü uygulaması. Her proje bir oda, her oturum bir karakter: dosya okuyunca kitaplığa, test çalıştırınca test tezgâhına yürür; onay isteyince el kaldırır, alt ajanlar küçük çalışanlar olarak gelir, iş bitince rapor kağıdı bırakır.
 
 Her şey yerel çalışır: dış servis, hesap veya ücretli API yok.
