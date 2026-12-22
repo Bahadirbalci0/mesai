@@ -24,6 +24,7 @@ type HookStatus = {
   tokenEnvOk: boolean;
   lastHookEventAt?: number;
   auto: boolean;
+  autoDeclined: boolean;
   error?: string;
 };
 
@@ -149,6 +150,13 @@ export function ConnectionSettings() {
                   "Önce yedek alınır (settings.json.ajan-ofisi-yedek-…). Diğer ayarlara dokunulmaz.",
                 )}
               </p>
+              {preview.install && !status?.autoDeclined && (
+                <p className="muted">
+                  {tr(
+                    "Uygulama kapanınca hook'lar kaldırılır, açılınca yeniden kurulur. Bunu istemezsen kurduktan sonra bu ekrandan kapatabilirsin.",
+                  )}
+                </p>
+              )}
               <pre className="diff">
                 {preview.p.diff.split("\n").map((l, i) => (
                   <div

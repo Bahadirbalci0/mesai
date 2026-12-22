@@ -103,6 +103,7 @@ pub struct HookStatus {
     pub token_env_ok: bool,
     pub last_hook_event_at: Option<i64>,
     pub auto: bool,
+    pub auto_declined: bool,
     pub error: Option<String>,
 }
 
@@ -136,6 +137,7 @@ pub fn status(db: &Db) -> HookStatus {
             .ok()
             .flatten(),
         auto: auto_enabled(db),
+        auto_declined: auto_declined(db),
         error,
     }
 }
@@ -191,7 +193,8 @@ pub fn apply(db: &Db, install: bool) -> Result<String, String> {
     })
 }
 
-/// User opted in (once, explicitly) to "remove hooks when the app closes, re-add on start".
+/// "Remove hooks when the app closes, re-add on start". Turned on when the user approves the
+/// installation (the preview says so); before that the app never touches settings.json.
 /// Reason: on this Windows a connect to a closed loopback port takes ~2 s, so hooks left
 /// behind while the app is closed would slow every Claude Code tool call.
 pub const AUTO_KEY: &str = "auto_hooks";
@@ -206,6 +209,21 @@ pub fn set_auto(db: &Db, on: bool) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// The user switched the option off by hand: approving an installation must not undo that.
+pub fn auto_declined(db: &Db) -> bool {
+    db.get_setting(AUTO_KEY).as_deref() == Some("0")
+}
+
+/// After an installation or removal the user approved. A removal also ends the re-adding at
+/// start-up, or the hooks would come back on their own.
+pub fn note_user_choice(db: &Db, install: bool) -> Result<(), String> {
+    if auto_declined(db) {
+        return Ok(());
+    }
+    db.set_setting(AUTO_KEY, if install { "1" } else { "" })
+        .map_err(|e| e.to_string())
+}
+
 /// Called after the hook server has bound its port.
 pub fn on_startup(db: &Db) -> Option<Result<String, String>> {
     auto_enabled(db).then(|| apply(db, true))
@@ -216,7 +234,8 @@ pub fn on_exit(db: &Db) -> Option<Result<String, String>> {
     auto_enabled(db).then(|| apply(db, false))
 }
 
-/// Keep only the newest `keep` of our own `settings.json.ajan-ofisi-yedek-*` backups.
+/// Keep the oldest (the settings as they were before Mesai) and the newest `keep` of our own
+/// `settings.json.ajan-ofisi-yedek-*` backups.
 pub fn prune_backups(dir: &std::path::Path, keep: usize) -> usize {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return 0;
@@ -231,8 +250,8 @@ pub fn prune_backups(dir: &std::path::Path, keep: usize) -> usize {
         })
         .collect();
     ours.sort(); // timestamp suffix sorts chronologically
-    let n = ours.len().saturating_sub(keep);
-    for p in ours.iter().take(n) {
+    let n = ours.len().saturating_sub(keep + 1);
+    for p in ours.iter().skip(1).take(n) {
         let _ = std::fs::remove_file(p);
     }
     n
@@ -243,7 +262,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn prune_keeps_newest_and_ignores_other_files() {
+    fn prune_keeps_first_and_newest_and_ignores_other_files() {
         let d = tempfile::tempdir().unwrap();
         for i in 0..8 {
             std::fs::write(
@@ -255,16 +274,33 @@ mod tests {
         }
         std::fs::write(d.path().join("settings.json"), "{}").unwrap();
         std::fs::write(d.path().join("settings.json.bak"), "{}").unwrap();
-        assert_eq!(prune_backups(d.path(), 5), 3);
+        assert_eq!(prune_backups(d.path(), 5), 2);
+        assert_eq!(prune_backups(d.path(), 5), 0);
         let mut left: Vec<String> = std::fs::read_dir(d.path())
             .unwrap()
             .flatten()
             .map(|e| e.file_name().to_string_lossy().into())
             .collect();
         left.sort();
-        assert_eq!(left.len(), 7);
+        assert_eq!(left.len(), 8);
         assert!(left.contains(&"settings.json.ajan-ofisi-yedek-20261217-000000".to_string()));
-        assert!(!left.contains(&"settings.json.ajan-ofisi-yedek-20261210-000000".to_string()));
+        assert!(left.contains(&"settings.json.ajan-ofisi-yedek-20261210-000000".to_string()));
+        assert!(!left.contains(&"settings.json.ajan-ofisi-yedek-20261211-000000".to_string()));
+    }
+
+    #[test]
+    fn approving_the_installation_turns_auto_on() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(!auto_enabled(&db), "nothing is written before the approval");
+        note_user_choice(&db, true).unwrap();
+        assert!(auto_enabled(&db));
+        note_user_choice(&db, false).unwrap();
+        assert!(!auto_enabled(&db), "removed hooks do not come back");
+        note_user_choice(&db, true).unwrap();
+        assert!(auto_enabled(&db));
+        set_auto(&db, false).unwrap();
+        note_user_choice(&db, true).unwrap();
+        assert!(!auto_enabled(&db), "an explicit no is kept");
     }
 
     #[test]

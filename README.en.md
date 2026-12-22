@@ -91,7 +91,7 @@ pnpm tauri dev     # development mode
 ### Privacy and security
 
 - The hook server listens only on `127.0.0.1` and requires a random token with every request.
-- Hooks time out after 2 seconds. The "remove hooks on exit" option (on by default) means Claude Code never waits while the app is closed.
+- Hooks time out after 2 seconds. The "remove hooks on exit" option (turned on when you approve the hook installation) means Claude Code never waits while the app is closed.
 - Prompt texts are kept only in an SQLite database on this computer, and events are deleted after 30 days. You can hide prompt texts in the settings.
 
 ## Development

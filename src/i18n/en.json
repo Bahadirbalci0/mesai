@@ -372,5 +372,6 @@
   "sohbet: {who}": "chat: {who}",
   "adet": "errors",
   "miyav?": "meow?",
-  " · upstream yok": " · no upstream"
+  " · upstream yok": " · no upstream",
+  "Uygulama kapanınca hook'lar kaldırılır, açılınca yeniden kurulur. Bunu istemezsen kurduktan sonra bu ekrandan kapatabilirsin.": "The hooks are removed when the app closes and added again when it starts. If you don't want that, you can turn it off on this screen after installing."
 }

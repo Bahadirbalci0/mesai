@@ -64,7 +64,9 @@ pub fn hooks_preview(
 #[tauri::command]
 pub fn hooks_apply(state: tauri::State<'_, AppState>, install: bool) -> Result<String, String> {
     let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
-    crate::hooks_ops::apply(&ing.db, install)
+    let msg = crate::hooks_ops::apply(&ing.db, install)?;
+    crate::hooks_ops::note_user_choice(&ing.db, install)?;
+    Ok(msg)
 }
 
 #[tauri::command]

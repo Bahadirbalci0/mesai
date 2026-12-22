@@ -92,7 +92,7 @@ Yeni sürüm yayınlamak için GitHub'da **Actions → Sürüm → Run workflow*
 ### Gizlilik ve güvenlik
 
 - Hook sunucusu yalnızca `127.0.0.1`'i dinler ve her istekte rastgele bir token ister.
-- Hook zaman aşımı 2 sn. "Kapanınca hook'ları kaldır" seçeneği (varsayılan açık) uygulama kapalıyken Claude Code'un hiç beklememesini sağlar.
+- Hook zaman aşımı 2 sn. "Kapanınca hook'ları kaldır" seçeneği (hook kurulumunu onaylayınca açılır) uygulama kapalıyken Claude Code'un hiç beklememesini sağlar.
 - Prompt metinleri yalnızca bu bilgisayardaki SQLite veritabanında tutulur; olaylar 30 gün sonra silinir. Ayarlar'dan prompt metinlerini gizleyebilirsin.
 
 ## Geliştirme
