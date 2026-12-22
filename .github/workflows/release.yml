@@ -1,5 +1,6 @@
 # Builds the installers on GitHub and attaches them to a release:
 # Windows (NSIS .exe + .msi), Linux (.AppImage, .deb, .rpm) and macOS (.dmg, Intel + Apple Silicon).
+# The release is a draft: check the files, then publish it by hand.
 # Run it from the Actions tab ("Sürüm" → Run workflow) or by pushing a tag like v0.1.1.
 name: Sürüm
 
@@ -56,11 +57,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
-          releaseName: "Ajan Ofisi v__VERSION__"
+          releaseName: "Mesai v__VERSION__"
           releaseBody: |
-            Windows: `Ajan Ofisi_…_x64-setup.exe` (önerilen) veya `.msi`.
+            Windows: `Mesai_…_x64-setup.exe` (önerilen) veya `.msi`.
             Linux: `.AppImage` (her dağıtımda çalışır), `.deb` (Ubuntu/Debian) veya `.rpm` (Fedora).
             macOS: `.dmg` (Intel ve Apple Silicon). İmzasız: ilk açılışta README'deki adıma bak.
-          releaseDraft: false
+          releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}

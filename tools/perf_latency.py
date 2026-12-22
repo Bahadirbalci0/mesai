@@ -3,7 +3,7 @@ until the event is stored (the same moment it is emitted to the window)."""
 import json, os, sqlite3, statistics, time, urllib.request, winreg
 
 tok = winreg.QueryValueEx(winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment"), "AJAN_OFISI_TOKEN")[0]
-db = os.path.expandvars(r"%APPDATA%\com.fatihmbnn.ajanofisi\ajan-ofisi.db")
+db = os.path.expandvars(r"%APPDATA%\com.bahadirbalci0.mesai\ajan-ofisi.db")
 cwd = os.getcwd()  # run from the project folder: the probe session lands in its room
 sid = "olcum-faz11-0001"
 

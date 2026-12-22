@@ -1,4 +1,4 @@
-# AJAN OFİSİ: Claude Code Proje Talimatları
+# MESAİ: Claude Code Proje Talimatları
 
 Bu repo: bilgisayardaki tüm Claude Code oturumlarını izometrik pixel-art bir ofiste canlı gösteren Tauri 2 masaüstü uygulaması.
 
@@ -25,8 +25,7 @@ Bu repo: bilgisayardaki tüm Claude Code oturumlarını izometrik pixel-art bir 
 
 ## Git / GitHub
 
-- Hesap: **fatihmbnn**. Repo: **fatihmbnn/ajan-ofisi** (private). gh girişi kullanıcının bilgisayarında zaten yapılı.
-- Repo yoksa: `git init` → ilk commit → `gh repo create fatihmbnn/ajan-ofisi --private --source=. --remote=origin --push`
+- Hesap: **Bahadirbalci0**. Repo: **Bahadirbalci0/mesai** (public). gh girişi kullanıcının bilgisayarında zaten yapılı.
 - Her faz sonunda commit + push (`feat(faz-N): ...`).
 
 ## Subagent'lar

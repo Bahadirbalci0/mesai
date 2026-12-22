@@ -100,7 +100,7 @@ pub fn toggle_mini(app: &AppHandle) -> tauri::Result<bool> {
         (v.len() == 4).then(|| [v[0], v[1], v[2], v[3]])
     });
     let mut b = WebviewWindowBuilder::new(app, MINI, WebviewUrl::App("index.html#mini".into()))
-        .title("Ajan Ofisi — mini")
+        .title("Mesai — mini")
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
@@ -147,7 +147,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     let quit = MenuItem::with_id(handle, "quit", "Çıkış", true, None::<&str>)?;
     let menu = Menu::with_items(handle, &[&show, &mini, &waiting, &sep, &quit])?;
     let mut tray = TrayIconBuilder::with_id("main-tray")
-        .tooltip("Ajan Ofisi")
+        .tooltip("Mesai")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, ev| match ev.id().as_ref() {

@@ -1,10 +1,10 @@
 [package]
-name = "ajan-ofisi"
-version = "0.1.1"
-description = "Ajan Ofisi - live isometric view of Claude Code sessions"
-authors = ["fatihmbnn"]
+name = "mesai"
+version = "0.2.0"
+description = "Mesai - live isometric view of Claude Code sessions"
+authors = ["fatihmbnn", "Bahadirbalci0"]
 edition = "2024"
-default-run = "ajan-ofisi"
+default-run = "mesai"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

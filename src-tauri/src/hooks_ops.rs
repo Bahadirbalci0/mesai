@@ -5,7 +5,7 @@ use crate::hooks_installer::{self as hi, Preview};
 use serde::Serialize;
 use std::path::PathBuf;
 
-pub const APP_ID: &str = "com.fatihmbnn.ajanofisi";
+pub const APP_ID: &str = "com.bahadirbalci0.mesai";
 
 pub fn db_path() -> Option<PathBuf> {
     dirs::data_dir().map(|d| d.join(APP_ID).join("ajan-ofisi.db"))

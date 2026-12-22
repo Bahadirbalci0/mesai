@@ -138,7 +138,7 @@ function GeneralSettings() {
             );
           }}
         />
-        Windows açılınca Ajan Ofisi'ni başlat (pencere açılmaz, tepside bekler)
+        Windows açılınca Mesai'yi başlat (pencere açılmaz, tepside bekler)
       </label>
       {!inTauri && <p className="muted">Yalnızca masaüstü uygulamasında çalışır.</p>}
       {autoErr && <p className="warn">⚠ {autoErr}</p>}

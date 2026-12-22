@@ -153,7 +153,7 @@ export function drawDecor(items: readonly { name: string; x: number; y: number }
 /** Building sign, hung above the lobby elevator on a dark plate (it never covers furniture). */
 export function lobbySign(elevator: { x: number; y: number }, archive = false): Container {
   const c = new Container();
-  const text = archive ? "ARŞİV KATI" : "AJAN OFİSİ · LOBİ";
+  const text = archive ? "ARŞİV KATI" : "MESAİ · LOBİ";
   const w = measure(text) + 8;
   const g = new Graphics()
     .rect(0, 0, w, LINE_H + 4)
