@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useCallback, useEffect, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { clock } from "../format";
@@ -54,7 +55,7 @@ export function ConnectionSettings() {
     if (!preview) return;
     setBusy(true);
     invoke<string>("hooks_apply", { install: preview.install })
-      .then(setMsg, (e) => setMsg(`Hata: ${e}`))
+      .then(setMsg, (e) => setMsg(tr("Hata: {e}", { e: String(e) })))
       .finally(() => {
         setBusy(false);
         setPreview(null);
@@ -66,43 +67,53 @@ export function ConnectionSettings() {
 
   return (
     <>
-      {!inTauri && <p>Yalnızca masaüstü uygulamasında çalışır.</p>}
+      {!inTauri && <p>{tr("Yalnızca masaüstü uygulamasında çalışır.")}</p>}
       {status && (
         <table>
           <tbody>
             <tr>
-              <td>Durum</td>
+              <td>{tr("Durum")}</td>
               <td>
                 {installed
-                  ? "Hook'lar kurulu ✓"
-                  : `Kurulu değil (${status.installedCount}/${status.expectedCount})`}
+                  ? tr("Hook'lar kurulu ✓")
+                  : tr("Kurulu değil ({a}/{b})", {
+                      a: status.installedCount,
+                      b: status.expectedCount,
+                    })}
               </td>
             </tr>
             <tr>
-              <td>Sunucu portu</td>
-              <td>{status.port ?? "çalışmıyor"} (yalnızca 127.0.0.1)</td>
+              <td>{tr("Sunucu portu")}</td>
+              <td>
+                {tr("{port} (yalnızca 127.0.0.1)", { port: status.port ?? tr("çalışmıyor") })}
+              </td>
             </tr>
             <tr>
-              <td>Token ortam değişkeni</td>
-              <td>{status.tokenEnvOk ? "ayarlı ✓" : "ayarlı değil"}</td>
+              <td>{tr("Token ortam değişkeni")}</td>
+              <td>{status.tokenEnvOk ? tr("ayarlı ✓") : tr("ayarlı değil")}</td>
             </tr>
             <tr>
-              <td>Son hook olayı</td>
+              <td>{tr("Son hook olayı")}</td>
               <td>{status.lastHookEventAt ? clock(status.lastHookEventAt) : "-"}</td>
             </tr>
             <tr>
-              <td>Ayar dosyası</td>
+              <td>{tr("Ayar dosyası")}</td>
               <td className="mono">{status.settingsPath}</td>
             </tr>
           </tbody>
         </table>
       )}
       {status && status.installedOtherPort > 0 && (
-        <p className="warn">⚠ Hook'lar farklı bir porta kurulu. Yeniden kurarak güncelle.</p>
+        <p className="warn">
+          {tr("⚠ Hook'lar farklı bir porta kurulu. Yeniden kurarak güncelle.")}
+        </p>
       )}
       {status?.error && <p className="warn">⚠ {status.error}</p>}
       {status && (
-        <label className="row" title="Windows'ta kapalı porta bağlantı ~2 sn sürdüğü için önerilir">
+        <label
+          className="row"
+          title={tr("Windows'ta kapalı porta bağlantı ~2 sn sürdüğü için önerilir")}
+        >
           <input
             type="checkbox"
             checked={status.auto}
@@ -112,22 +123,31 @@ export function ConnectionSettings() {
               )
             }
           />
-          Uygulama kapanınca hook'ları kaldır, açılınca yeniden kur (Claude Code yavaşlamasın)
+          {tr(
+            "Uygulama kapanınca hook'ları kaldır, açılınca yeniden kur (Claude Code yavaşlamasın)",
+          )}
         </label>
       )}
       <div className="row">
-        <button onClick={() => showPreview(true)}>Hook'ları kur…</button>
-        <button onClick={() => showPreview(false)}>Hook'ları kaldır…</button>
+        <button onClick={() => showPreview(true)}>{tr("Hook'ları kur…")}</button>
+        <button onClick={() => showPreview(false)}>{tr("Hook'ları kaldır…")}</button>
       </div>
       {preview && (
         <>
           <h3>
-            Önizleme: {preview.install ? "kurulum" : "kaldırma"} — {preview.p.path}
+            {tr(
+              preview.install
+                ? tr("Önizleme: kurulum — {path}")
+                : tr("Önizleme: kaldırma — {path}"),
+              { path: preview.p.path },
+            )}
           </h3>
           {preview.p.changed ? (
             <>
               <p className="muted">
-                Önce yedek alınır (settings.json.ajan-ofisi-yedek-…). Diğer ayarlara dokunulmaz.
+                {tr(
+                  "Önce yedek alınır (settings.json.ajan-ofisi-yedek-…). Diğer ayarlara dokunulmaz.",
+                )}
               </p>
               <pre className="diff">
                 {preview.p.diff.split("\n").map((l, i) => (
@@ -141,13 +161,13 @@ export function ConnectionSettings() {
               </pre>
               <div className="row">
                 <button disabled={busy} onClick={apply}>
-                  Onayla ve yaz
+                  {tr("Onayla ve yaz")}
                 </button>
-                <button onClick={() => setPreview(null)}>Vazgeç</button>
+                <button onClick={() => setPreview(null)}>{tr("Vazgeç")}</button>
               </div>
             </>
           ) : (
-            <p>Değişiklik yok.</p>
+            <p>{tr("Değişiklik yok.")}</p>
           )}
         </>
       )}
@@ -168,7 +188,7 @@ export function Notifications() {
   }, []);
   return (
     <>
-      <h3>Bildirimler</h3>
+      <h3>{tr("Bildirimler")}</h3>
       <label className="row">
         <input
           type="checkbox"
@@ -178,7 +198,7 @@ export function Notifications() {
             setPref("notify_permission", e.target.checked ? "1" : "0");
           }}
         />
-        Claude Code onay isteyince Windows bildirimi göster
+        {tr("Claude Code onay isteyince Windows bildirimi göster")}
       </label>
       <label className="row">
         <input
@@ -189,7 +209,7 @@ export function Notifications() {
             setPref("notify_errors", e.target.checked ? "1" : "0");
           }}
         />
-        Hata serisinde bildirim göster
+        {tr("Hata serisinde bildirim göster")}
       </label>
       <label className="row">
         <input
@@ -200,7 +220,7 @@ export function Notifications() {
             setPref("notify_session_end", e.target.checked ? "1" : "0");
           }}
         />
-        Oturum bitince bildirim göster
+        {tr("Oturum bitince bildirim göster")}
       </label>
     </>
   );
@@ -216,9 +236,9 @@ export function GazetteSettings() {
   }, []);
   return (
     <>
-      <h3>Gazete</h3>
+      <h3>{tr("Gazete")}</h3>
       <label className="row">
-        Gazete her gün şu saatte basılsın:
+        {tr("Gazete her gün şu saatte basılsın:")}
         <input
           type="time"
           value={time}
@@ -237,7 +257,7 @@ export function GazetteSettings() {
             setPref("notify_gazette", e.target.checked ? "1" : "0");
           }}
         />
-        Gazete basılınca Windows bildirimi göster
+        {tr("Gazete basılınca Windows bildirimi göster")}
       </label>
     </>
   );
@@ -259,17 +279,18 @@ export function UsageSettings() {
       const v = JSON.parse(text || "{}") as unknown;
       if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error();
       setPref(key, JSON.stringify(v));
-      setMsg("Kaydedildi.");
+      setMsg(tr("Kaydedildi."));
     } catch {
-      setMsg('Geçersiz JSON: { "model-adı": değer } biçiminde olmalı.');
+      setMsg(tr('Geçersiz JSON: { "model-adı": değer } biçiminde olmalı.'));
     }
   };
   return (
     <>
-      <h3>Bağlam penceresi (çöp kutusu)</h3>
+      <h3>{tr("Bağlam penceresi (çöp kutusu)")}</h3>
       <p className="muted">
-        Model → token. Tam ad ya da önek (ör. <code>claude-opus</code>). Listede olmayan Claude 5
-        modelleri 1M, diğerleri 200k sayılır.
+        {tr(
+          "Model → token. Tam ad ya da önek (ör. claude-opus). Listede olmayan Claude 5 modelleri 1M, diğerleri 200k sayılır.",
+        )}
       </p>
       <textarea
         className="mono"
@@ -279,7 +300,7 @@ export function UsageSettings() {
         onChange={(e) => setCtx(e.target.value)}
         onBlur={() => save("ctx_windows", ctx)}
       />
-      <h3>Tahmini API maliyeti</h3>
+      <h3>{tr("Tahmini API maliyeti")}</h3>
       <label className="row">
         <input
           type="checkbox"
@@ -289,12 +310,14 @@ export function UsageSettings() {
             setPref("cost_enabled", e.target.checked ? "1" : "0");
           }}
         />
-        Kullanım panelinde tahmini maliyeti göster (aboneliklerde token doğrudan ücret değildir)
+        {tr(
+          "Kullanım panelinde tahmini maliyeti göster (aboneliklerde token doğrudan ücret değildir)",
+        )}
       </label>
       {costOn && (
         <>
           <p className="muted">
-            Milyon token başına USD:{" "}
+            {tr("Milyon token başına USD:")}{" "}
             <code>
               {'{ "model": { "input": 0, "output": 0, "cacheWrite": 0, "cacheRead": 0 } }'}
             </code>
@@ -331,17 +354,17 @@ export function SoundSettings() {
   };
   return (
     <>
-      <h3>Sesler</h3>
+      <h3>{tr("Sesler")}</h3>
       <label className="row">
-        Ses paketi:
+        {tr("Ses paketi:")}
         <select value={p.pack} onChange={(e) => put({ ...p, pack: e.target.value })}>
           {Object.entries(packs).map(([k, v]) => (
             <option key={k} value={k}>
-              {v}
+              {tr(v)}
             </option>
           ))}
         </select>
-        Ses düzeyi:
+        {tr("Ses düzeyi:")}
         <input
           type="range"
           min={0}
@@ -366,12 +389,12 @@ export function SoundSettings() {
                 })
               }
             />
-            {SOUND_LABELS[ev]}
+            {tr(SOUND_LABELS[ev])}
           </label>
         ))}
       </div>
       <label className="row">
-        Sessiz saatler (yalnızca onay sesi çalar):
+        {tr("Sessiz saatler (yalnızca onay sesi çalar):")}
         <input
           type="time"
           value={p.quietFrom}
@@ -385,7 +408,7 @@ export function SoundSettings() {
         />
       </label>
       <details>
-        <summary>Odaya göre ses paketi</summary>
+        <summary>{tr("Odaya göre ses paketi")}</summary>
         {Object.values(rooms).map((r) => (
           <label key={r.id} className="row">
             {r.name}:
@@ -398,10 +421,10 @@ export function SoundSettings() {
                 put({ ...p, roomPacks });
               }}
             >
-              <option value="">(genel paket)</option>
+              <option value="">{tr("(genel paket)")}</option>
               {Object.entries(packs).map(([k, v]) => (
                 <option key={k} value={k}>
-                  {v}
+                  {tr(v)}
                 </option>
               ))}
             </select>
@@ -410,7 +433,7 @@ export function SoundSettings() {
       </details>
       {inTauri && (
         <label className="row">
-          Ses paketi ekle (dosya adları olay adı olmalı, ör. permission.wav, commit.ogg):
+          {tr("Ses paketi ekle (dosya adları olay adı olmalı, ör. permission.wav, commit.ogg):")}
           <input
             type="file"
             multiple
@@ -418,14 +441,18 @@ export function SoundSettings() {
             onChange={(e) => {
               const files = [...(e.target.files ?? [])];
               if (!files.length) return;
-              const name = window.prompt("Paket adı:", "Benim paketim");
+              const name = window.prompt(tr("Paket adı:"), tr("Benim paketim"));
               if (!name) return;
               void addSoundPack(name, files).then(
                 (n) => {
                   setPacks(packNames());
-                  setMsg(n ? `${n} ses eklendi.` : "Tanınan dosya yok (ör. permission.wav).");
+                  setMsg(
+                    n
+                      ? tr("{n} ses eklendi.", { n })
+                      : tr("Tanınan dosya yok (ör. permission.wav)."),
+                  );
                 },
-                (err) => setMsg(`Eklenemedi: ${String(err)}`),
+                (err) => setMsg(tr("Eklenemedi: {e}", { e: String(err) })),
               );
             }}
           />
@@ -444,9 +471,9 @@ export function CatSettings() {
   }, []);
   return (
     <>
-      <h3>Ofis kedisi</h3>
+      <h3>{tr("Ofis kedisi")}</h3>
       <label className="row">
-        Adı:
+        {tr("Adı:")}
         <input
           value={name}
           maxLength={20}

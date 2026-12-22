@@ -2,6 +2,7 @@
 
 use crate::db::Db;
 use crate::hooks_installer::{self as hi, Preview};
+use crate::i18n::{english, pick};
 use serde::Serialize;
 use std::path::PathBuf;
 
@@ -67,7 +68,7 @@ pub fn set_user_env_token(token: &str) -> Result<(), String> {
             .status()
             .map_err(|e| e.to_string())?;
         if !st.success() {
-            return Err("setx başarısız".into());
+            return Err(pick("setx başarısız", "setx failed").into());
         }
     }
     #[cfg(not(windows))]
@@ -140,22 +141,30 @@ pub fn status(db: &Db) -> HookStatus {
 }
 
 pub fn preview(db: &Db, install: bool) -> Result<Preview, String> {
-    let path = hi::settings_path().ok_or("ev klasörü bulunamadı")?;
-    let port = if install {
-        Some(stored_port(db).ok_or("hook sunucusu çalışmıyor")?)
-    } else {
-        None
-    };
+    let path = hi::settings_path()
+        .ok_or_else(|| pick("ev klasörü bulunamadı", "home folder not found"))?;
+    let port =
+        if install {
+            Some(stored_port(db).ok_or_else(|| {
+                pick("hook sunucusu çalışmıyor", "the hook server is not running")
+            })?)
+        } else {
+            None
+        };
     hi::preview(&path, port)
 }
 
 pub fn apply(db: &Db, install: bool) -> Result<String, String> {
-    let path = hi::settings_path().ok_or("ev klasörü bulunamadı")?;
-    let port = if install {
-        Some(stored_port(db).ok_or("hook sunucusu çalışmıyor")?)
-    } else {
-        None
-    };
+    let path = hi::settings_path()
+        .ok_or_else(|| pick("ev klasörü bulunamadı", "home folder not found"))?;
+    let port =
+        if install {
+            Some(stored_port(db).ok_or_else(|| {
+                pick("hook sunucusu çalışmıyor", "the hook server is not running")
+            })?)
+        } else {
+            None
+        };
     if install {
         let token = ensure_token(db);
         if user_env_token().as_deref() != Some(token.as_str()) {
@@ -168,12 +177,17 @@ pub fn apply(db: &Db, install: bool) -> Result<String, String> {
         prune_backups(dir, BACKUPS_KEPT);
     }
     let b = backup
-        .map(|b| format!(" Yedek: {}", b.display()))
+        .map(|b| format!(" {}: {}", pick("Yedek", "Backup"), b.display()))
         .unwrap_or_default();
-    Ok(if install {
-        format!("Hook'lar kuruldu.{b} Açık Claude Code oturumlarını yeniden başlatman gerekebilir.")
-    } else {
-        format!("Hook'lar kaldırıldı.{b}")
+    Ok(match (install, english()) {
+        (true, false) => format!(
+            "Hook'lar kuruldu.{b} Açık Claude Code oturumlarını yeniden başlatman gerekebilir."
+        ),
+        (true, true) => {
+            format!("Hooks installed.{b} You may need to restart open Claude Code sessions.")
+        }
+        (false, false) => format!("Hook'lar kaldırıldı.{b}"),
+        (false, true) => format!("Hooks removed.{b}"),
     })
 }
 

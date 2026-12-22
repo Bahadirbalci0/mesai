@@ -4,6 +4,7 @@
 //! settings, idempotent install, uninstall removes only our handlers.
 
 use crate::hook_normalize::{HOOK_EVENTS, MATCHER_EVENTS};
+use crate::i18n::pick;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
@@ -21,10 +22,18 @@ pub enum InstallError {
 impl std::fmt::Display for InstallError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            InstallError::Broken(e) => write!(f, "settings.json bozuk, dokunulmadı: {e}"),
-            InstallError::NotObject => {
-                write!(f, "settings.json bir JSON nesnesi değil, dokunulmadı")
-            }
+            InstallError::Broken(e) => write!(
+                f,
+                "{}: {e}",
+                pick(
+                    "settings.json bozuk, dokunulmadı",
+                    "settings.json is broken and was left alone"
+                )
+            ),
+            InstallError::NotObject => f.write_str(pick(
+                "settings.json bir JSON nesnesi değil, dokunulmadı",
+                "settings.json is not a JSON object and was left alone",
+            )),
         }
     }
 }
@@ -300,7 +309,8 @@ pub fn apply(path: &Path, port: Option<u16>, stamp: &str) -> Result<Option<PathB
             path.file_name().unwrap().to_string_lossy()
         );
         let b = path.with_file_name(name);
-        std::fs::write(&b, &p.before).map_err(|e| format!("yedek alınamadı: {e}"))?;
+        std::fs::write(&b, &p.before)
+            .map_err(|e| format!("{}: {e}", pick("yedek alınamadı", "backup failed")))?;
         backup = Some(b);
     } else if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;

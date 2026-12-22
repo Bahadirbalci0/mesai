@@ -1,6 +1,7 @@
 //! One path for every live event (hooks, transcript watcher, watchdog): watchdog bookkeeping,
 //! Windows notifications, then broadcast to all windows (main + mini).
 use crate::events::{AgentEvent, Kind};
+use crate::i18n::pick;
 use crate::watchdog::{Alert, Watchdog};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
@@ -101,8 +102,18 @@ impl Hub {
                     })
                     .unwrap_or_default();
                 self.notify(
-                    &format!("✋ {}: onay bekliyor", self.room(&e.project_id, &e.cwd)),
-                    &format!("Claude Code izin istiyor{what}"),
+                    &format!(
+                        "✋ {}: {}",
+                        self.room(&e.project_id, &e.cwd),
+                        pick("onay bekliyor", "needs approval")
+                    ),
+                    &format!(
+                        "{}{what}",
+                        pick(
+                            "Claude Code izin istiyor",
+                            "Claude Code asks for permission"
+                        )
+                    ),
                 );
             }
         }
@@ -112,8 +123,15 @@ impl Hub {
                 && notifications_on_default(&self.app, "notify_session_end", false)
             {
                 self.notify(
-                    &format!("✅ {}: oturum bitti", self.room(&e.project_id, &e.cwd)),
-                    "Claude Code oturumu kapandı.",
+                    &format!(
+                        "✅ {}: {}",
+                        self.room(&e.project_id, &e.cwd),
+                        pick("oturum bitti", "session ended")
+                    ),
+                    pick(
+                        "Claude Code oturumu kapandı.",
+                        "The Claude Code session closed.",
+                    ),
                 );
             }
         }
@@ -128,7 +146,11 @@ impl Hub {
         for a in &alerts {
             if a.kind == "errors" && notifications_on(&self.app, "notify_errors") {
                 self.notify(
-                    &format!("⚠️ {}: hata serisi", self.room(&a.project_id, "")),
+                    &format!(
+                        "⚠️ {}: {}",
+                        self.room(&a.project_id, ""),
+                        pick("hata serisi", "error streak")
+                    ),
                     &a.text,
                 );
             }

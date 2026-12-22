@@ -1,5 +1,6 @@
 // Scene art (Faz 10): sprites from the atlas (tools/sprites/build.py) + pixel-font text drawn in code.
 // Game logic never depends on these.
+import { tr } from "../i18n";
 import { Container, Graphics } from "pixi.js";
 import {
   drawIcon,
@@ -79,7 +80,7 @@ const LOOK: Record<StationKind, { top: number; left: number; right: number; labe
 };
 
 export function stationLabel(kind: StationKind): string {
-  return LOOK[kind].label;
+  return tr(LOOK[kind].label);
 }
 
 /** Station sprite at room-local tile coords, offset by room origin. `frame`: 0/1 (screens, LEDs). */
@@ -153,7 +154,7 @@ export function drawDecor(items: readonly { name: string; x: number; y: number }
 /** Building sign, hung above the lobby elevator on a dark plate (it never covers furniture). */
 export function lobbySign(elevator: { x: number; y: number }, archive = false): Container {
   const c = new Container();
-  const text = archive ? "ARŞİV KATI" : "MESAİ · LOBİ";
+  const text = archive ? tr("ARŞİV KATI") : tr("MESAİ · LOBİ");
   const w = measure(text) + 8;
   const g = new Graphics()
     .rect(0, 0, w, LINE_H + 4)
@@ -298,7 +299,7 @@ export function drawProjectBoard(
   ];
   let y = top + 1;
   if (phase) {
-    const text = `FAZ ${phase.done}/${phase.total}`;
+    const text = tr("FAZ {n}", { n: `${phase.done}/${phase.total}` });
     r.push(...textRects(text, 3, y, C.white));
     const bx = 3 + measure(text) + 3;
     const bw = Math.max(6, w - bx - 3);
@@ -421,7 +422,7 @@ export function drawTrophyCase(g: Graphics, earned: number, level: number) {
     const q = rel(4 + (i % 3) * 3, 4 + Math.floor(i / 3) * 9);
     put(g, "cup", q.x, q.y);
   }
-  const txt = `SV.${level}`;
+  const txt = tr("SV.{n}", { n: level });
   const w = measure(txt) + 4;
   const top = rel(7, 40);
   g.rect(top.x - Math.ceil(w / 2), top.y - LINE_H, w, LINE_H + 3).fill(C.outline);
@@ -454,7 +455,7 @@ export const hasSprite = (name: string) => spr(name) !== undefined;
 /** "SV. 7" plaque by a room's door. */
 export function drawLevelPlaque(g: Graphics, level: number) {
   g.clear();
-  const txt = `SV.${level}`;
+  const txt = tr("SV.{n}", { n: level });
   const w = measure(txt) + 4;
   g.rect(0, 0, w, LINE_H + 3).fill(C.outline);
   g.rect(1, 1, w - 2, LINE_H + 1).fill(C.amber);

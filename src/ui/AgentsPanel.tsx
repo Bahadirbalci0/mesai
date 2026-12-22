@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { cleanDescription } from "../agentText";
 import { inTauri, invoke } from "../bridge";
@@ -25,11 +26,11 @@ const SCOPE: Record<string, string> = {
 
 function ago(ts: number, now: number): string {
   const m = Math.max(0, Math.round((now - ts) / 60_000));
-  if (m < 1) return "az önce";
-  if (m < 60) return `${m} dk önce`;
+  if (m < 1) return tr("az önce");
+  if (m < 60) return tr("{n} dk önce", { n: m });
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} sa önce`;
-  return `${Math.round(h / 24)} gün önce`;
+  if (h < 24) return tr("{n} sa önce", { n: h });
+  return tr("{n} gün önce", { n: Math.round(h / 24) });
 }
 
 const DEMO: AgentInfo[] = [
@@ -93,8 +94,8 @@ export function AgentsPanel({ onClose, demo }: { onClose: () => void; demo?: boo
     for (const a of shown) {
       const title =
         a.scope === "project" || a.scope === "plugin"
-          ? `${SCOPE[a.scope]} · ${a.source}`
-          : (SCOPE[a.scope] ?? a.scope);
+          ? `${tr(SCOPE[a.scope])} · ${a.source}`
+          : tr(SCOPE[a.scope] ?? a.scope);
       const g = out.find((x) => x.title === title);
       if (g) g.items.push(a);
       else out.push({ title, items: [a] });
@@ -105,25 +106,26 @@ export function AgentsPanel({ onClose, demo }: { onClose: () => void; demo?: boo
   return (
     <div className="debug agents" data-testid="agents-panel">
       <h2>
-        Ajanlar{" "}
-        <button onClick={onClose} title="Kapat">
+        {tr("Ajanlar")}{" "}
+        <button onClick={onClose} title={tr("Kapat")}>
           ✕
         </button>
       </h2>
       <p className="muted">
-        Claude Code'un bu bilgisayarda kullanabileceği alt ajanlar. Tanımlar .claude/agents
-        klasörlerinden, kullanım son 30 günün oturum kayıtlarından okunur.
+        {tr(
+          "Claude Code'un bu bilgisayarda kullanabileceği alt ajanlar. Tanımlar .claude/agents klasörlerinden, kullanım son 30 günün oturum kayıtlarından okunur.",
+        )}
       </p>
       <input
         className="search"
-        placeholder="Ajan ara…"
+        placeholder={tr("Ajan ara…")}
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        aria-label="Ajan ara"
+        aria-label={tr("Ajan ara")}
       />
-      {err && <p className="err">Ajanlar okunamadı: {err}</p>}
-      {!list && !err && <p className="muted">Okunuyor…</p>}
-      {list && shown.length === 0 && <p className="muted">Ajan bulunamadı.</p>}
+      {err && <p className="err">{tr("Ajanlar okunamadı: {e}", { e: err })}</p>}
+      {!list && !err && <p className="muted">{tr("Okunuyor…")}</p>}
+      {list && shown.length === 0 && <p className="muted">{tr("Ajan bulunamadı.")}</p>}
       {groups.map((g) => (
         <section key={g.title}>
           <h3>
@@ -141,8 +143,11 @@ export function AgentsPanel({ onClose, demo }: { onClose: () => void; demo?: boo
                   {a.model && <span className="chip">{a.model}</span>}
                   <span className="agent-use">
                     {a.uses > 0
-                      ? `${a.uses} kez${a.lastUsed ? ` · en son ${ago(a.lastUsed, now)}` : ""}`
-                      : "kullanılmadı"}
+                      ? tr("{n} kez", { n: a.uses }) +
+                        (a.lastUsed
+                          ? ` · ${tr("en son {ago}", { ago: ago(a.lastUsed, now) })}`
+                          : "")
+                      : tr("kullanılmadı")}
                   </span>
                 </div>
                 <p className="agent-desc">
@@ -150,21 +155,23 @@ export function AgentsPanel({ onClose, demo }: { onClose: () => void; demo?: boo
                     ? long && !isOpen
                       ? `${desc.slice(0, 220).trimEnd()}…`
                       : desc
-                    : "Claude Code'un yerleşik ajanı; tanım dosyası yok. Ne için çağrıldığını aşağıdaki son görevler gösteriyor."}
+                    : tr(
+                        "Claude Code'un yerleşik ajanı; tanım dosyası yok. Ne için çağrıldığını aşağıdaki son görevler gösteriyor.",
+                      )}
                   {long && (
                     <button className="link" onClick={() => setOpen(isOpen ? null : key)}>
-                      {isOpen ? "daha az" : "devamı"}
+                      {isOpen ? tr("daha az") : tr("devamı")}
                     </button>
                   )}
                 </p>
                 {a.recentTasks.length > 0 && (
                   <p className="agent-tasks">
-                    <span className="muted">Son görevler:</span> {a.recentTasks.join(" · ")}
+                    <span className="muted">{tr("Son görevler:")}</span> {a.recentTasks.join(" · ")}
                   </p>
                 )}
                 {isOpen && a.tools && (
                   <p className="agent-tasks">
-                    <span className="muted">Araçlar:</span> {a.tools}
+                    <span className="muted">{tr("Araçlar:")}</span> {a.tools}
                   </p>
                 )}
               </div>

@@ -1,4 +1,5 @@
 // Achievements room (§5.7.10): levels, badges (locked ones gray with their condition), reset.
+import { locale, tr } from "../i18n";
 import { useEffect, useState } from "react";
 import { type AchSnapshot, type Badge, useAch } from "../achievements";
 import { inTauri, invoke } from "../bridge";
@@ -29,10 +30,10 @@ function BadgeCard({ b }: { b: Badge }) {
   return (
     <div className={`badge ${got ? "got" : "locked"}`} data-testid={`badge-${b.id}`}>
       <BadgeIcon id={b.id} locked={!got} />
-      <div className="badge-name">{b.name}</div>
-      <div className="badge-desc">{b.desc}</div>
+      <div className="badge-name">{tr(b.name)}</div>
+      <div className="badge-desc">{tr(b.desc)}</div>
       {got ? (
-        <div className="badge-when">{new Date(b.earnedAt!).toLocaleDateString("tr-TR")}</div>
+        <div className="badge-when">{new Date(b.earnedAt!).toLocaleDateString(locale())}</div>
       ) : (
         b.goal > 1 && (
           <div className="badge-when">
@@ -61,10 +62,10 @@ export function AchievementsPanel({ onClose, demo }: { onClose: () => void; demo
   if (!snap)
     return (
       <div className="debug ach" data-testid="achievements">
-        <button className="ach-close" onClick={onClose} title="Kapat">
+        <button className="ach-close" onClick={onClose} title={tr("Kapat")}>
           ✕
         </button>
-        Yükleniyor…
+        {tr("Yükleniyor…")}
       </div>
     );
   const earned = snap.badges.filter((b) => b.earnedAt !== null).length;
@@ -74,30 +75,34 @@ export function AchievementsPanel({ onClose, demo }: { onClose: () => void; demo
       <button className="close" onClick={onClose}>
         ✕
       </button>
-      <h2>🏆 Başarımlar</h2>
+      <h2>{tr("🏆 Başarımlar")}</h2>
       <div className="ach-level">
         <span className="lv" data-testid="global-level">
-          Ofis Sv. {snap.global.level}
+          {tr("Ofis Sv. {n}", { n: snap.global.level })}
         </span>
         <Bar into={snap.global.into} need={snap.global.need} />
         <span className="muted">
-          {snap.global.xp} XP · {earned}/{snap.badges.length} rozet
+          {tr("{xp} XP · {a}/{b} rozet", {
+            xp: snap.global.xp,
+            a: earned,
+            b: snap.badges.length,
+          })}
         </span>
       </div>
-      <h3>Rozetler</h3>
+      <h3>{tr("Rozetler")}</h3>
       <div className="badges">
         {snap.badges.map((b) => (
           <BadgeCard key={b.id} b={b} />
         ))}
       </div>
-      <h3>Proje seviyeleri</h3>
-      {projects.length === 0 && <p className="muted">Henüz XP yok.</p>}
+      <h3>{tr("Proje seviyeleri")}</h3>
+      {projects.length === 0 && <p className="muted">{tr("Henüz XP yok.")}</p>}
       <table className="ach-projects">
         <tbody>
           {projects.map(([id, l]) => (
             <tr key={id}>
               <td>{rooms[id]?.name ?? id}</td>
-              <td>Sv. {l.level}</td>
+              <td>{tr("Sv. {n}", { n: l.level })}</td>
               <td style={{ width: "45%" }}>
                 <Bar into={l.into} need={l.need} />
               </td>
@@ -106,30 +111,37 @@ export function AchievementsPanel({ onClose, demo }: { onClose: () => void; demo
           ))}
         </tbody>
       </table>
-      <h3>XP nasıl kazanılır?</h3>
+      <h3>{tr("XP nasıl kazanılır?")}</h3>
       <p className="muted">
-        Başarılı araç +{snap.rules.toolOk}, kırmızıdan yeşile test +{snap.rules.testFixed}, commit +
-        {snap.rules.commit}, push +{snap.rules.push}, faz tamam +{snap.rules.phaseDone}, alt ajan
-        görevi +{snap.rules.subagentDone}. Token harcamak XP vermez. Seviye için gereken XP: 100 ×
-        seviye^1,5.
+        {tr(
+          "Başarılı araç +{a}, kırmızıdan yeşile test +{b}, commit +{c}, push +{d}, faz tamam +{e}, alt ajan görevi +{f}. Token harcamak XP vermez. Seviye için gereken XP: 100 × seviye^1,5.",
+          {
+            a: snap.rules.toolOk,
+            b: snap.rules.testFixed,
+            c: snap.rules.commit,
+            d: snap.rules.push,
+            e: snap.rules.phaseDone,
+            f: snap.rules.subagentDone,
+          },
+        )}
       </p>
       {!demo &&
         inTauri &&
         (confirm ? (
           <div className="row">
-            Tüm XP ve rozetler silinsin mi?{" "}
+            {tr("Tüm XP ve rozetler silinsin mi?")}{" "}
             <button
               onClick={() => {
                 void invoke("achievements_reset");
                 setConfirm(false);
               }}
             >
-              Evet, sıfırla
+              {tr("Evet, sıfırla")}
             </button>
-            <button onClick={() => setConfirm(false)}>Vazgeç</button>
+            <button onClick={() => setConfirm(false)}>{tr("Vazgeç")}</button>
           </div>
         ) : (
-          <button onClick={() => setConfirm(true)}>Başarımları sıfırla</button>
+          <button onClick={() => setConfirm(true)}>{tr("Başarımları sıfırla")}</button>
         ))}
     </div>
   );
@@ -149,8 +161,8 @@ export function AchievementToasts() {
         <div key={a.id} className="toast" data-testid="achievement-toast">
           <BadgeIcon id={a.id} />
           <div>
-            <b>Yeni rozet: {a.name}</b>
-            <div className="muted">{a.desc}</div>
+            <b>{tr("Yeni rozet: {name}", { name: tr(a.name) })}</b>
+            <div className="muted">{tr(a.desc)}</div>
           </div>
         </div>
       ))}

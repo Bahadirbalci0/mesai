@@ -15,7 +15,7 @@ Bu repo: bilgisayardaki tüm Claude Code oturumlarını izometrik pixel-art bir 
 - Parser'lar toleranslı olsun: bilinmeyen alanlar yok sayılır, eksik alan çökertmez.
 - Pixel-perfect: nearest filtre, tam sayı zoom, tam piksel konum.
 - Dış servis ve ücretli API yok. Her şey yerel.
-- Arayüz Türkçe. Kod, değişken ve commit mesajları İngilizce.
+- Arayüz Türkçe ve İngilizce. Yeni metin kodda `tr("Türkçe metin")` olarak yazılır, İngilizcesi `src/i18n/en.json`'a eklenir (eksikse vitest hata verir). Kod, değişken ve commit mesajları İngilizce.
 
 ## Bağlamı küçük tut
 

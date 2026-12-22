@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { resumeCommand } from "../resume";
@@ -21,18 +22,20 @@ export function TerminalButton({ id, cwd }: { id: string; cwd: string }) {
       <button
         data-testid="go-terminal"
         disabled={!inTauri}
-        title={inTauri ? undefined : "Yalnızca masaüstü uygulamasında"}
+        title={inTauri ? undefined : tr("Yalnızca masaüstü uygulamasında")}
         onClick={() => void go()}
       >
-        ⌨ Terminale git
+        {tr("⌨ Terminale git")}
       </button>
       {out === "no_window" && (
-        <p className="muted">Oturum çalışıyor ama penceresi bulunamadı ya da öne getirilemedi.</p>
+        <p className="muted">
+          {tr("Oturum çalışıyor ama penceresi bulunamadı ya da öne getirilemedi.")}
+        </p>
       )}
-      {out === "error" && <p className="warn">Terminal aranırken hata oluştu.</p>}
+      {out === "error" && <p className="warn">{tr("Terminal aranırken hata oluştu.")}</p>}
       {out === "closed" && (
         <>
-          <p className="muted">Oturum kapalı. Devam etmek için bir terminale yapıştır:</p>
+          <p className="muted">{tr("Oturum kapalı. Devam etmek için bir terminale yapıştır:")}</p>
           <p className="mono">{cmd}</p>
           <button
             onClick={() =>
@@ -42,7 +45,7 @@ export function TerminalButton({ id, cwd }: { id: string; cwd: string }) {
               )
             }
           >
-            {copied === id ? "Kopyalandı" : "Kopyala"}
+            {copied === id ? tr("Kopyalandı") : tr("Kopyala")}
           </button>
         </>
       )}

@@ -1,4 +1,5 @@
 // Daily Office Gazette (§5.7.7): today's issue, archive arrows, "Şimdi bas".
+import { locale, tr } from "../i18n";
 import { useCallback, useEffect, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { formatTokens } from "../format";
@@ -28,7 +29,7 @@ const TODAY = () => {
 
 function dateTr(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
-  return new Intl.DateTimeFormat("tr-TR", {
+  return new Intl.DateTimeFormat(locale(), {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -92,26 +93,26 @@ export function GazettePanel({ onClose, demo }: { onClose: () => void; demo?: bo
   return (
     <div className="debug gazette" data-testid="gazette-panel">
       <h2>
-        <button disabled={!prev} onClick={() => prev && setDay(prev)} title="Önceki sayı">
+        <button disabled={!prev} onClick={() => prev && setDay(prev)} title={tr("Önceki sayı")}>
           ◀
         </button>
-        <button disabled={!next} onClick={() => next && setDay(next)} title="Sonraki sayı">
+        <button disabled={!next} onClick={() => next && setDay(next)} title={tr("Sonraki sayı")}>
           ▶
         </button>
         {isToday && (
           <button onClick={printNow} disabled={busy} data-testid="print-now">
-            {busy ? "Basılıyor…" : "Şimdi bas"}
+            {busy ? tr("Basılıyor…") : tr("Şimdi bas")}
           </button>
         )}
-        <button onClick={onClose} title="Kapat">
+        <button onClick={onClose} title={tr("Kapat")}>
           ✕
         </button>
       </h2>
       <div className="paper">
-        <div className="masthead">OFİS GAZETESİ</div>
+        <div className="masthead">{tr("OFİS GAZETESİ")}</div>
         <div className="dateline" data-testid="gazette-date">
           {dateTr(shown)}
-          {i >= 0 && ` · Sayı ${i + 1}`}
+          {i >= 0 && ` · ${tr("Sayı {n}", { n: i + 1 })}`}
         </div>
         {issue ? (
           <>
@@ -121,24 +122,29 @@ export function GazettePanel({ onClose, demo }: { onClose: () => void; demo?: bo
             <div className="columns">
               {issue.items.map((n, k) => (
                 <article key={k} data-kind={n.kind}>
-                  <h4>{KIND_LABEL[n.kind] ?? "Haber"}</h4>
+                  <h4>{tr(KIND_LABEL[n.kind] ?? tr("Haber"))}</h4>
                   <p>{n.text}</p>
                 </article>
               ))}
             </div>
             <aside className="economy" data-testid="economy">
-              <h4>Ekonomi</h4>
+              <h4>{tr("Ekonomi")}</h4>
               <p>
-                {formatTokens(issue.stats.tokens)} token · {issue.stats.messages} mesaj ·{" "}
-                {issue.stats.sessions} oturum
+                {tr("{a} token · {b} mesaj · {c} oturum", {
+                  a: formatTokens(issue.stats.tokens),
+                  b: issue.stats.messages,
+                  c: issue.stats.sessions,
+                })}
               </p>
             </aside>
           </>
         ) : (
           <p className="empty" data-testid="no-issue">
             {isToday
-              ? "Bugünün gazetesi henüz basılmadı. Ayarlanan saatte (varsayılan 23:00) basılır; beklemek istemezsen “Şimdi bas”."
-              : "Bu güne ait sayı yok."}
+              ? tr(
+                  "Bugünün gazetesi henüz basılmadı. Ayarlanan saatte (varsayılan 23:00) basılır; beklemek istemezsen “Şimdi bas”.",
+                )
+              : tr("Bu güne ait sayı yok.")}
           </p>
         )}
       </div>

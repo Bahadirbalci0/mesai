@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { delegatePrompt } from "../delegate";
@@ -27,15 +28,15 @@ export function Delegate({ id }: { id: string }) {
   if (!name) return null;
   return (
     <div className="give" data-testid="delegate">
-      <h3>Bu ajana iş ver</h3>
+      <h3>{tr("Bu ajana iş ver")}</h3>
       <p className="muted">
-        Oturum adı: <b>{name}</b>. İşi yaz, kopyala ve işi verecek diğer Claude Code oturumuna
-        yapıştır.
+        {tr("Oturum adı:")} <b>{name}</b>.{" "}
+        {tr("İşi yaz, kopyala ve işi verecek diğer Claude Code oturumuna yapıştır.")}
       </p>
       <textarea
         rows={3}
         value={task}
-        placeholder="Örn. testleri çalıştır, hataları listele"
+        placeholder={tr("Örn. testleri çalıştır, hataları listele")}
         onChange={(e) => {
           setTask(e.target.value);
           setCopied(false);
@@ -50,7 +51,7 @@ export function Delegate({ id }: { id: string }) {
           )
         }
       >
-        {copied ? "Kopyalandı" : "Kopyala"}
+        {copied ? tr("Kopyalandı") : tr("Kopyala")}
       </button>
     </div>
   );

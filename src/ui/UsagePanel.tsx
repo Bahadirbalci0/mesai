@@ -1,3 +1,4 @@
+import { locale, tr } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { formatTokens } from "../format";
@@ -29,7 +30,7 @@ export type UsageReport = {
 // Categorical slots in fixed order (validated: dark mode on #181425, CVD ΔE ≥ 8); rest = "Diğer".
 const SERIES = ["#0099db", "#d77643", "#b55088", "#3e8948"];
 const OTHER = "#5a6988";
-const DAYS_TR = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+const DAYS_TR = [tr("Pzt"), tr("Sal"), tr("Çar"), tr("Per"), tr("Cum"), tr("Cmt"), tr("Paz")];
 
 /** Token & usage panel (§8). */
 export function UsagePanel({ onClose, demo }: { onClose: () => void; demo?: UsageReport }) {
@@ -75,7 +76,7 @@ export function UsagePanel({ onClose, demo }: { onClose: () => void; demo?: Usag
     if (rest.length && r)
       top.push({
         id: "__other",
-        name: `Diğer (${rest.length})`,
+        name: tr("Diğer ({n})", { n: rest.length }),
         color: OTHER,
         perDay: r.days.map((_, i) => rest.reduce((s, p) => s + p.perDay[i], 0)),
       });
@@ -87,60 +88,63 @@ export function UsagePanel({ onClose, demo }: { onClose: () => void; demo?: Usag
   return (
     <div className="debug usage" data-testid="usage-panel">
       <h2>
-        Token ve kullanım{" "}
-        <button onClick={onClose} title="Kapat">
+        {tr("Token ve kullanım")}{" "}
+        <button onClick={onClose} title={tr("Kapat")}>
           ✕
         </button>
       </h2>
-      <div className="range" role="group" aria-label="Zaman aralığı">
+      <div className="range" role="group" aria-label={tr("Zaman aralığı")}>
         {[
-          [1, "Bugün"],
-          [7, "7 gün"],
-          [30, "30 gün"],
+          [1, tr("Bugün")],
+          [7, tr("7 gün")],
+          [30, tr("30 gün")],
         ].map(([d, l]) => (
           <button key={d} className={range === d ? "on" : ""} onClick={() => setRange(d as number)}>
-            {l}
+            {tr(l as string)}
           </button>
         ))}
       </div>
       {err && <p className="warn">{err}</p>}
       {!r && !err && (
         <p className="muted">
-          {inTauri ? "Yükleniyor…" : "Kullanım verisi yalnızca masaüstü uygulamasında."}
+          {inTauri ? tr("Yükleniyor…") : tr("Kullanım verisi yalnızca masaüstü uygulamasında.")}
         </p>
       )}
       {r && (
         <>
           <div className="tiles">
-            <Tile label="Bugün" value={r.today} />
-            <Tile label="Son 7 gün" value={r.week} />
-            <Tile label="Son 30 gün" value={r.month} />
+            <Tile label={tr("Bugün")} value={r.today} />
+            <Tile label={tr("Son 7 gün")} value={r.week} />
+            <Tile label={tr("Son 30 gün")} value={r.month} />
             {cost.on && (
               <div className="tile">
                 <span className="muted">
-                  Tahmini API maliyeti ({range === 1 ? "bugün" : `${range} gün`})
+                  {tr("Tahmini API maliyeti ({range})", {
+                    range: tr(range === 1 ? tr("bugün") : `${range} gün`),
+                  })}
                 </span>
                 <b>{usd === null ? "—" : `$${usd.toFixed(2)}`}</b>
-                {usd === null && <span className="muted">Fiyat tablosu boş</span>}
+                {usd === null && <span className="muted">{tr("Fiyat tablosu boş")}</span>}
               </div>
             )}
           </div>
           <p className="muted">
-            Abonelikte token doğrudan ücret değildir; toplamlar girdi + çıktı + cache yazma + cache
-            okumadır.
+            {tr(
+              "Abonelikte token doğrudan ücret değildir; toplamlar girdi + çıktı + cache yazma + cache okumadır.",
+            )}
           </p>
-          <h3>Günlük token (proje bazında)</h3>
+          <h3>{tr("Günlük token (proje bazında)")}</h3>
           <StackedBars days={r.days} series={series} />
-          <h3>Projeler</h3>
+          <h3>{tr("Projeler")}</h3>
           <table data-testid="usage-table">
             <thead>
               <tr>
-                <th>Proje</th>
-                <th>Oturum</th>
+                <th>{tr("Proje")}</th>
+                <th>{tr("Oturum")}</th>
                 <th>Token</th>
-                <th>Cache okuma</th>
-                <th>Alt ajan</th>
-                <th>En çok kullanılan araçlar</th>
+                <th>{tr("Cache okuma")}</th>
+                <th>{tr("Alt ajan")}</th>
+                <th>{tr("En çok kullanılan araçlar")}</th>
               </tr>
             </thead>
             <tbody>
@@ -154,8 +158,8 @@ export function UsagePanel({ onClose, demo }: { onClose: () => void; demo?: Usag
                     {p.name}
                   </td>
                   <td>{p.sessions}</td>
-                  <td title={p.total.toLocaleString("tr-TR")}>{formatTokens(p.total)}</td>
-                  <td>%{Math.round(p.cacheReadRatio * 100)}</td>
+                  <td title={p.total.toLocaleString(locale())}>{formatTokens(p.total)}</td>
+                  <td>{tr("%{n}", { n: Math.round(p.cacheReadRatio * 100) })}</td>
                   <td>{p.subagents}</td>
                   <td className="muted">
                     {p.topTools.map(([n, c]) => `${n} ${c}`).join(" · ") || "—"}
@@ -164,7 +168,7 @@ export function UsagePanel({ onClose, demo }: { onClose: () => void; demo?: Usag
               ))}
             </tbody>
           </table>
-          <h3>Saat bazında ısı haritası</h3>
+          <h3>{tr("Saat bazında ısı haritası")}</h3>
           <Heatmap heat={r.heat} />
         </>
       )}
@@ -176,7 +180,7 @@ function Tile({ label, value }: { label: string; value: number }) {
   return (
     <div className="tile">
       <span className="muted">{label}</span>
-      <b title={value.toLocaleString("tr-TR")}>{formatTokens(value)}</b>
+      <b title={value.toLocaleString(locale())}>{formatTokens(value)}</b>
     </div>
   );
 }
@@ -195,7 +199,12 @@ function StackedBars({ days, series }: { days: string[]; series: Series[] }) {
   const y = (v: number) => (v / max) * (H - 20);
   return (
     <div className="chart" style={{ position: "relative" }}>
-      <svg width={W} height={H + 18} role="img" aria-label="Günlük token, proje bazında yığılmış">
+      <svg
+        width={W}
+        height={H + 18}
+        role="img"
+        aria-label={tr("Günlük token, proje bazında yığılmış")}
+      >
         <line x1={36} x2={W} y1={H} y2={H} stroke="#3a4466" />
         <text x={32} y={14} textAnchor="end" className="axis">
           {formatTokens(max)}
@@ -272,12 +281,12 @@ function Heatmap({ heat }: { heat: number[][] }) {
         width={40 + 24 * C}
         height={7 * C + 20}
         role="img"
-        aria-label="Haftanın günü ve saate göre token"
+        aria-label={tr("Haftanın günü ve saate göre token")}
       >
         {heat.map((row, d) => (
           <g key={d}>
             <text x={34} y={d * C + 12} textAnchor="end" className="axis">
-              {DAYS_TR[d]}
+              {tr(DAYS_TR[d])}
             </text>
             {row.map((v, h) => (
               <rect
@@ -306,11 +315,11 @@ function Heatmap({ heat }: { heat: number[][] }) {
           className="tip"
           style={{ left: Math.min(40 + hover[1] * C, 300), top: hover[0] * C + 18 }}
         >
-          {DAYS_TR[hover[0]]} {String(hover[1]).padStart(2, "0")}:00 ·{" "}
+          {tr(DAYS_TR[hover[0]])} {String(hover[1]).padStart(2, "0")}:00 ·{" "}
           {formatTokens(heat[hover[0]][hover[1]])}
         </div>
       )}
-      <p className="muted">Soluk hücre az, parlak hücre çok token.</p>
+      <p className="muted">{tr("Soluk hücre az, parlak hücre çok token.")}</p>
     </div>
   );
 }

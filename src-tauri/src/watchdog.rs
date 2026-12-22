@@ -2,6 +2,7 @@
 //! "JSONL did not change" is covered by `observe`: every new transcript line that matters becomes
 //! an event, so silence in both hooks and transcripts means no events at all.
 use crate::events::{AgentEvent, Kind};
+use crate::i18n::english;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 
@@ -197,7 +198,11 @@ impl Watchdog {
                 s.alerted = true;
                 out.push(mk(
                     "errors",
-                    format!("Hata serisi: {} hata / 2 dk", s.fails.len()),
+                    if english() {
+                        format!("Error streak: {} errors", s.fails.len())
+                    } else {
+                        format!("Hata serisi: {} hata / 2 dk", s.fails.len())
+                    },
                 ));
             }
         }
@@ -225,7 +230,14 @@ impl Watchdog {
                     th.tool_ms
                 };
                 if now - start >= limit {
-                    stuck = Some(format!("{} {} dk sürüyor", name, (now - start) / MIN));
+                    stuck = Some({
+                        let m = (now - start) / MIN;
+                        if english() {
+                            format!("{name} running for {m} min")
+                        } else {
+                            format!("{name} {m} dk sürüyor")
+                        }
+                    });
                     break;
                 }
             }
@@ -234,7 +246,14 @@ impl Watchdog {
                 && now - p >= th.prompt_ms
                 && s.last_event == p
             {
-                stuck = Some(format!("İstek {} dk cevapsız", (now - p) / MIN));
+                stuck = Some({
+                    let m = (now - p) / MIN;
+                    if english() {
+                        format!("No answer for {m} min")
+                    } else {
+                        format!("İstek {m} dk cevapsız")
+                    }
+                });
             }
             if let Some(text) = stuck
                 && Self::cooled(&th, s, "stuck", now)

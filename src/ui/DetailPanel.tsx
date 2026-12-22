@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { clock, formatTokens, timeAgo } from "../format";
@@ -53,13 +54,13 @@ export function DetailPanel({
     <div className="debug detail" data-testid="detail-panel">
       <h2>
         {sel.type === "char"
-          ? "Karakter"
+          ? tr("Karakter")
           : sel.type === "room"
-            ? "Oda"
+            ? tr("Oda")
             : sel.type === "board"
-              ? "Proje panosu"
-              : "Rapor"}{" "}
-        <button onClick={onClose} title="Kapat">
+              ? tr("Proje panosu")
+              : tr("Rapor")}{" "}
+        <button onClick={onClose} title={tr("Kapat")}>
           ✕
         </button>
       </h2>
@@ -68,10 +69,10 @@ export function DetailPanel({
       {sel.type === "board" && <BoardView id={sel.projectId} />}
       {sel.type === "paper" && (
         <>
-          <p>
-            <b>{sel.agentType}</b> alt ajanının bıraktığı rapor
+          <p>{tr("{agent} alt ajanının bıraktığı rapor", { agent: sel.agentType })}</p>
+          <p data-testid="paper-text">
+            {sel.text || tr("Özet yok (alt ajan son mesaj göndermedi).")}
           </p>
-          <p data-testid="paper-text">{sel.text || "Özet yok (alt ajan son mesaj göndermedi)."}</p>
         </>
       )}
     </div>
@@ -102,40 +103,49 @@ function CharDetail({ id }: { id: string }) {
         <div>
           <b>{row?.room ?? d?.session?.projectName ?? "?"}</b>
           <div className="mono muted">{id}</div>
-          {d?.session && <div className="muted">Başlangıç: {clock(d.session.startedAt)}</div>}
+          {d?.session && (
+            <div className="muted">
+              {tr("Başlangıç: {time}", { time: clock(d.session.startedAt) })}
+            </div>
+          )}
         </div>
       </div>
       <TerminalButton id={id} cwd={d?.session?.cwd ?? ""} />
-      <h3>Şu anki iş</h3>
-      <p>{row ? `${row.job || "—"} · ${timeAgo(row.since, now)}` : "Oturum ofiste değil"}</p>
+      <h3>{tr("Şu anki iş")}</h3>
+      <p>{row ? `${row.job || "—"} · ${timeAgo(row.since, now)}` : tr("Oturum ofiste değil")}</p>
       {tok && (
         <>
-          <h3>Token (bu oturum)</h3>
+          <h3>{tr("Token (bu oturum)")}</h3>
           <p>
-            girdi {formatTokens(tok[0])} · çıktı {formatTokens(tok[1])} · cache yazma{" "}
-            {formatTokens(tok[2])} · cache okuma {formatTokens(tok[3])} · {tok[4]} mesaj
+            {tr("girdi {a} · çıktı {b} · cache yazma {c} · cache okuma {d}", {
+              a: formatTokens(tok[0]),
+              b: formatTokens(tok[1]),
+              c: formatTokens(tok[2]),
+              d: formatTokens(tok[3]),
+            })}{" "}
+            · {tr("{n} mesaj", { n: tok[4] })}
           </p>
         </>
       )}
       <Delegate id={id} />
       <SavingsHints id={id} />
       <Team id={id} history={d?.subagents ?? []} />
-      <h3>Son olaylar</h3>
-      {!inTauri && <p className="muted">Olay geçmişi yalnızca masaüstü uygulamasında.</p>}
+      <h3>{tr("Son olaylar")}</h3>
+      {!inTauri && <p className="muted">{tr("Olay geçmişi yalnızca masaüstü uygulamasında.")}</p>}
       <table>
         <tbody>
           {d?.events.map((e) => (
             <tr key={e.id}>
               <td className="mono">{clock(e.ts)}</td>
               <td>
-                {KIND[e.kind] ?? e.kind}
+                {tr(KIND[e.kind] ?? e.kind)}
                 {e.agentType ? ` (${e.agentType})` : ""}
               </td>
               <td>
                 {e.tool
                   ? `${e.tool.category}: ${e.tool.summary || e.tool.name}`
                   : e.kind === "prompt" && hidePrompts
-                    ? "••• gizli"
+                    ? tr("••• gizli")
                     : (e.text ?? "")}
               </td>
             </tr>
@@ -167,24 +177,22 @@ function BoardView({ id }: { id: string }) {
       </p>
       {p ? (
         <>
-          <h3>
-            Fazlar: {p.done}/{p.total} bitti
-          </h3>
+          <h3>{tr("Fazlar: {a}/{b} bitti", { a: p.done, b: p.total })}</h3>
           <table data-testid="phase-list">
             <tbody>
               {p.phases.map((f) => (
                 <tr key={f.name} data-status={f.status}>
                   <td>{PHASE_ICON[f.status]}</td>
                   <td>
-                    <b>Faz {f.name}</b>
+                    <b>{tr("Faz {n}", { n: f.name })}</b>
                   </td>
-                  <td className="muted">{PHASE_TEXT[f.status]}</td>
+                  <td className="muted">{tr(PHASE_TEXT[f.status])}</td>
                   <td className="note">{f.note}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <h3>Açık sorunlar ({p.issues.length})</h3>
+          <h3>{tr("Açık sorunlar ({n})", { n: p.issues.length })}</h3>
           {p.issues.length ? (
             <ul className="issues" data-testid="issues">
               {p.issues.map((x, i) => (
@@ -192,11 +200,11 @@ function BoardView({ id }: { id: string }) {
               ))}
             </ul>
           ) : (
-            <p className="muted">Açık sorun yok.</p>
+            <p className="muted">{tr("Açık sorun yok.")}</p>
           )}
         </>
       ) : (
-        <p className="muted">Bu projede ilerleme dosyası yok.</p>
+        <p className="muted">{tr("Bu projede ilerleme dosyası yok.")}</p>
       )}
       {g && (
         <>
@@ -204,20 +212,24 @@ function BoardView({ id }: { id: string }) {
           <table data-testid="git-info">
             <tbody>
               <tr>
-                <td>Dal</td>
+                <td>{tr("Dal")}</td>
                 <td className="mono">{g.branch}</td>
               </tr>
               <tr>
-                <td>Commit'lenmemiş</td>
-                <td>{g.dirty} dosya</td>
+                <td>{tr("Commit'lenmemiş")}</td>
+                <td>{tr("{n} dosya", { n: g.dirty })}</td>
               </tr>
               <tr>
                 <td>Upstream</td>
-                <td>{g.upstream ? `↑${g.ahead} ileri · ↓${g.behind} geri` : "yok"}</td>
+                <td>
+                  {g.upstream
+                    ? tr("↑{a} ileri · ↓{b} geri", { a: g.ahead, b: g.behind })
+                    : tr("yok")}
+                </td>
               </tr>
               {g.head && (
                 <tr>
-                  <td>Son commit</td>
+                  <td>{tr("Son commit")}</td>
                   <td>
                     {g.subject} <span className="muted">· {timeAgo(g.ts)}</span>
                   </td>
@@ -250,7 +262,7 @@ function RoomView({ id }: { id: string }) {
         <b>{d?.project?.name ?? rows[0]?.room ?? id}</b>
         {d?.project && <span className="mono muted"> · {d.project.root}</span>}
       </p>
-      <h3>Aktif oturumlar ({rows.length})</h3>
+      <h3>{tr("Aktif oturumlar ({n})", { n: rows.length })}</h3>
       <table>
         <tbody>
           {rows.map((r) => (
@@ -266,22 +278,30 @@ function RoomView({ id }: { id: string }) {
       </table>
       {t && (
         <>
-          <h3>Bugünkü token: {formatTokens(t.input + t.output + t.cacheCreate + t.cacheRead)}</h3>
+          <h3>
+            {tr("Bugünkü token: {n}", {
+              n: formatTokens(t.input + t.output + t.cacheCreate + t.cacheRead),
+            })}
+          </h3>
           <p className="muted">
-            girdi {formatTokens(t.input)} · çıktı {formatTokens(t.output)} · cache yazma{" "}
-            {formatTokens(t.cacheCreate)} · cache okuma {formatTokens(t.cacheRead)}
+            {tr("girdi {a} · çıktı {b} · cache yazma {c} · cache okuma {d}", {
+              a: formatTokens(t.input),
+              b: formatTokens(t.output),
+              c: formatTokens(t.cacheCreate),
+              d: formatTokens(t.cacheRead),
+            })}
           </p>
         </>
       )}
       {!!d?.topTools.length && (
         <>
-          <h3>En çok kullanılan araçlar (7 gün)</h3>
+          <h3>{tr("En çok kullanılan araçlar (7 gün)")}</h3>
           <p>{d.topTools.map(([n, c]) => `${n} ${c}`).join(" · ")}</p>
         </>
       )}
       {d && (
         <>
-          <h3>Son 7 gün</h3>
+          <h3>{tr("Son 7 gün")}</h3>
           <div className="week">
             {d.week.map(([day, v]) => (
               <div key={day} title={`${day}: ${formatTokens(v)}`}>
@@ -312,10 +332,10 @@ function Team({
   const older = history.filter((h) => !seen.has(h.agentId) && h.lastTs >= day.getTime());
   if (!runs?.length && !older.length) return null;
   const dur = (ms: number) =>
-    ms < 60_000 ? `${Math.round(ms / 1000)} sn` : `${Math.round(ms / 60_000)} dk`;
+    ms < 60_000 ? `${Math.round(ms / 1000)} ${tr("sn")}` : `${Math.round(ms / 60_000)} ${tr("dk")}`;
   return (
     <>
-      <h3>Ekip</h3>
+      <h3>{tr("Ekip")}</h3>
       <table data-testid="team">
         <tbody>
           {[...(runs ?? [])]
@@ -327,10 +347,12 @@ function Team({
                 </td>
                 <td>
                   {r.agentType}
-                  {r.parentId !== id && <span className="muted"> (alt ajanın alt ajanı)</span>}
+                  {r.parentId !== id && (
+                    <span className="muted"> {tr("(alt ajanın alt ajanı)")}</span>
+                  )}
                 </td>
                 <td>{dur((r.end ?? now) - r.start)}</td>
-                <td>{r.end === null ? "⚙️ çalışıyor" : "✅ bitti"}</td>
+                <td>{r.end === null ? tr("⚙️ çalışıyor") : tr("✅ bitti")}</td>
               </tr>
             ))}
           {older.map((h) => (
@@ -338,7 +360,7 @@ function Team({
               <td />
               <td>{h.agentType || h.agentId.slice(0, 8)}</td>
               <td className="muted">{clock(h.lastTs)}</td>
-              <td className="muted">bugün</td>
+              <td className="muted">{tr("bugün")}</td>
             </tr>
           ))}
         </tbody>

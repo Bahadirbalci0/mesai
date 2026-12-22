@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { GROUPS, useLive } from "../store/live";
 import { formatTokens, timeAgo } from "../format";
 import { contextWarning, useWarnLimits } from "../contextAdvice";
@@ -20,8 +21,8 @@ export function WaitingPanel({
   return (
     <div className="waiting" data-testid="waiting-panel">
       <div className="waiting-head">
-        <b>Seni bekleyenler</b>
-        <button onClick={onClose} title="Paneli daralt">
+        <b>{tr("Seni bekleyenler")}</b>
+        <button onClick={onClose} title={tr("Paneli daralt")}>
           ◀
         </button>
       </div>
@@ -31,7 +32,7 @@ export function WaitingPanel({
         return (
           <section key={g.id} data-group={g.id}>
             <h4>
-              {g.label} <span className="muted">{list.length}</span>
+              {tr(g.label)} <span className="muted">{list.length}</span>
             </h4>
             {list.map((r) => (
               <button
@@ -46,7 +47,9 @@ export function WaitingPanel({
                 <span className="muted">{timeAgo(r.since, now)}</span>
                 {contextWarning(contexts[r.sessionId], limits) && (
                   <span className="wctx" data-testid="ctx-warning">
-                    🗑 Bağlam {formatTokens(contexts[r.sessionId].used)}: /compact veya /clear
+                    {tr("🗑 Bağlam {n}: /compact veya /clear", {
+                      n: formatTokens(contexts[r.sessionId].used),
+                    })}
                   </span>
                 )}
               </button>
@@ -54,14 +57,14 @@ export function WaitingPanel({
           </section>
         );
       })}
-      {!rows.length && <p className="muted">Şu an çalışan oturum yok.</p>}
+      {!rows.length && <p className="muted">{tr("Şu an çalışan oturum yok.")}</p>}
       <label className="wopt">
         <input
           type="checkbox"
           checked={autoFocus}
           onChange={(e) => setAutoFocus(e.target.checked)}
         />
-        Onay isteyen odaya kamerayı otomatik kaydır
+        {tr("Onay isteyen odaya kamerayı otomatik kaydır")}
       </label>
     </div>
   );

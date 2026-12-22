@@ -1,5 +1,6 @@
 //! Tray icon (§10), mini always-on-top window (§5.7.2), global shortcut, close-to-tray.
 use crate::AppState;
+use crate::i18n::pick;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -132,20 +133,43 @@ pub fn toggle_mini(app: &AppHandle) -> tauri::Result<bool> {
     Ok(true)
 }
 
-pub fn setup(app: &tauri::App) -> tauri::Result<()> {
-    let handle = app.handle();
-    let show = MenuItem::with_id(handle, "toggle", "Göster / Gizle", true, None::<&str>)?;
-    let mini = MenuItem::with_id(
+fn tray_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let show = MenuItem::with_id(
         handle,
-        "mini",
-        "Mini pencere (Ctrl+Alt+O)",
+        "toggle",
+        pick("Göster / Gizle", "Show / Hide"),
         true,
         None::<&str>,
     )?;
-    let waiting = MenuItem::with_id(handle, "waiting", "Onay bekleyenler", true, None::<&str>)?;
+    let mini = MenuItem::with_id(
+        handle,
+        "mini",
+        pick("Mini pencere (Ctrl+Alt+O)", "Mini window (Ctrl+Alt+O)"),
+        true,
+        None::<&str>,
+    )?;
+    let waiting = MenuItem::with_id(
+        handle,
+        "waiting",
+        pick("Onay bekleyenler", "Waiting for approval"),
+        true,
+        None::<&str>,
+    )?;
     let sep = PredefinedMenuItem::separator(handle)?;
-    let quit = MenuItem::with_id(handle, "quit", "Çıkış", true, None::<&str>)?;
-    let menu = Menu::with_items(handle, &[&show, &mini, &waiting, &sep, &quit])?;
+    let quit = MenuItem::with_id(handle, "quit", pick("Çıkış", "Quit"), true, None::<&str>)?;
+    Menu::with_items(handle, &[&show, &mini, &waiting, &sep, &quit])
+}
+
+/// The language changed: rebuild the tray menu.
+pub fn relabel_tray(app: &AppHandle) {
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id("main-tray"), tray_menu(app)) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
+pub fn setup(app: &tauri::App) -> tauri::Result<()> {
+    let handle = app.handle();
+    let menu = tray_menu(handle)?;
     let mut tray = TrayIconBuilder::with_id("main-tray")
         .tooltip("Mesai")
         .menu(&menu)

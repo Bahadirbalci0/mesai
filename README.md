@@ -20,6 +20,7 @@ Her şey yerel çalışır: dış servis, hesap veya ücretli API yok.
 
 ## Neler var
 
+- **Türkçe ve İngilizce:** ilk açılışta sistem dilini kullanır; **Ayarlar → Genel → Dil** bölümünden değişir.
 - **Canlı ofis:** projeler oda, oturumlar karakter. Karakterler yaptıkları işe göre istasyona yürür (kitaplık, arama dolabı, beyaz tahta, test tezgâhı, sunucu, büyük ekran…), durum balonları Türkçe.
 - **Seni bekleyenler:** onay isteyen oturumlar listede, Windows bildirimi, kırmızı vinyet; kamera o odaya kayar.
 - **Alt ajanlar:** her subagent küçük bir karakter; fareyle patronun üstüne gelince ekip çizgileri, bitince masaya rapor kağıdı.

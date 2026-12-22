@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { contextWarning, useWarnLimits } from "../contextAdvice";
@@ -37,11 +38,15 @@ export function SavingsHints({ id }: { id: string }) {
   const pct = ctx ? Math.round((ctx.used / Math.max(1, ctx.window)) * 100) : 0;
   return (
     <div data-testid="savings">
-      <h3>Token tasarrufu</h3>
+      <h3>{tr("Token tasarrufu")}</h3>
       {ctx && (
         <>
           <p>
-            Bağlam: yaklaşık %{pct} ({formatTokens(ctx.used)} / {formatTokens(ctx.window)})
+            {tr("Bağlam: yaklaşık %{pct} ({used} / {window})", {
+              pct,
+              used: formatTokens(ctx.used),
+              window: formatTokens(ctx.window),
+            })}
           </p>
           <div className={`ctxbar ${high ? "high" : ""}`}>
             <i style={{ width: `${Math.min(100, pct)}%` }} />
@@ -50,24 +55,30 @@ export function SavingsHints({ id }: { id: string }) {
       )}
       {high && (
         <p className="warn" data-testid="ctx-advice">
-          Bağlam büyüdü; her istekte yeniden gönderiliyor. Aynı işe devam edeceksen{" "}
-          <code>/compact</code>, yeni bir işe geçeceksen <code>/clear</code> yaz.
+          {tr(
+            "Bağlam büyüdü; her istekte yeniden gönderiliyor. Aynı işe devam edeceksen /compact, yeni bir işe geçeceksen /clear yaz.",
+          )}
         </p>
       )}
       {!!w?.staleReads && (
         <>
           <p>
-            Eskimiş okuma: {w.staleReads} adet, yaklaşık {formatTokens(w.staleTokens)} token
+            {tr("Eskimiş okuma: {n} adet, yaklaşık {tokens} token", {
+              n: w.staleReads,
+              tokens: formatTokens(w.staleTokens),
+            })}
           </p>
           <p className="muted">
-            Bu dosyalar sonradan değişti ya da yeniden okundu; eski kopyaları bağlamda duruyor.
+            {tr(
+              "Bu dosyalar sonradan değişti ya da yeniden okundu; eski kopyaları bağlamda duruyor.",
+            )}
           </p>
           <Items rows={w.staleFiles} />
         </>
       )}
       {!!w?.bigOutputs.length && (
         <>
-          <p>En uzun çıktılar</p>
+          <p>{tr("En uzun çıktılar")}</p>
           <Items rows={w.bigOutputs} />
         </>
       )}

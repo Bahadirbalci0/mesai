@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useState } from "react";
 import { clock } from "../format";
 import { useLive } from "../store/live";
@@ -14,15 +15,15 @@ export function StatusBar({ onWaiting }: { onWaiting: () => void }) {
   const stuck = rows.filter((r) => r.group === "takili").length;
   return (
     <div className="statusbar" data-testid="statusbar">
-      <span>👥 {rows.length} aktif oturum</span>
+      <span>{tr("👥 {n} aktif oturum", { n: rows.length })}</span>
       {waiting > 0 && (
         <button className="alert" onClick={onWaiting} data-testid="waiting-count">
-          ✋ {waiting} onay bekliyor
+          {tr("✋ {n} onay bekliyor", { n: waiting })}
         </button>
       )}
       {stuck > 0 && (
         <button className="warn-btn" onClick={onWaiting}>
-          ⚠️ {stuck} takılı
+          {tr("⚠️ {n} takılı", { n: stuck })}
         </button>
       )}
       <span className="muted">{clock(now).slice(0, 5)}</span>

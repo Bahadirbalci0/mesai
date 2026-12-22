@@ -1,5 +1,7 @@
 // Character simulation (§5.4): one character per main session, pure logic, no Pixi.
 // Time is explicit (ms) so replay/freeze frames are deterministic.
+import { lang, tr } from "../i18n";
+import chatterEn from "./chatter.en.json";
 import chatter from "./chatter.tr.json";
 import type { AgentEvent, ToolCategory } from "../types";
 import { findPath, key, nearestFree, type Tile } from "./path";
@@ -378,7 +380,7 @@ export class CharacterSim {
         text: e.text ?? "",
         until: this.t + PAPER_MS,
       });
-      this.log(c, "rapor bıraktı");
+      this.log(c, tr("rapor bıraktı"));
       this.leave(c);
       return;
     }
@@ -399,7 +401,7 @@ export class CharacterSim {
         start: this.t,
         end: null,
       });
-      this.log(c, "kapıdan girdi");
+      this.log(c, tr("kapıdan girdi"));
       this.goDesk(c, "idle");
     }
     if (e.kind === "subagent_start" || e.kind === "session_start") return;
@@ -432,7 +434,7 @@ export class CharacterSim {
     switch (e.kind) {
       case "prompt":
         c.idleSince = null;
-        this.say(c, "think", "düşünüyor");
+        this.say(c, "think", tr("düşünüyor"));
         this.goDesk(c, "sit_type");
         break;
       case "tool_start": {
@@ -452,13 +454,13 @@ export class CharacterSim {
       case "tool_fail":
       case "api_error":
         c.failAt = this.t;
-        this.say(c, "bolt", e.kind === "api_error" ? "API hatası" : "hata");
+        this.say(c, "bolt", e.kind === "api_error" ? tr("API hatası") : tr("hata"));
         this.fail(c);
         break;
       case "permission_wait": {
         c.waiting = true;
         const what = e.tool?.summary || e.tool?.name;
-        this.say(c, "hand", what ? `Onay: ${what}` : "Onay bekliyor", true);
+        this.say(c, "hand", what ? tr("Onay: {what}", { what }) : tr("Onay bekliyor"), true);
         if (c.lobby || c.mode === "toLobby" || c.arrive?.mode === "toLobby") {
           c.fast = true;
           this.goDesk(c, "sit");
@@ -477,7 +479,7 @@ export class CharacterSim {
         c.idleSince = this.t;
         c.doneAt = this.t;
         c.balloon = null;
-        c.job = "bitti";
+        c.job = tr("bitti");
         c.since = this.t;
         this.goDesk(c, "sit");
         break;
@@ -489,7 +491,7 @@ export class CharacterSim {
         // §5.7.6: the character presses the context bin next to its desk
         c.toolDone = false;
         c.compacting = true;
-        this.say(c, "compact", "bağlam sıkıştırılıyor");
+        this.say(c, "compact", tr("bağlam sıkıştırılıyor"));
         const bin = binTile(c.desk);
         if (bin && !c.agentId) {
           const d = DESKS[c.desk!];
@@ -635,7 +637,7 @@ export class CharacterSim {
       ) {
         c.idleSince = null;
         c.lobbyAt = this.t + LOBBY_AFTER_MS;
-        c.job = "kahve molası";
+        c.job = tr("kahve molası");
         this.goTo(c, COFFEE.access, {
           mode: "coffee",
           anim: "drink",
@@ -664,7 +666,7 @@ export class CharacterSim {
 
   /** Idle break (§5.7.9): out of the door, down to a seat in the lobby. */
   private goLobby(c: Character) {
-    c.job = "lobide mola";
+    c.job = tr("lobide mola");
     c.wanderAt = null;
     this.goTo(c, DOOR.access, { mode: "toLobby", anim: "walk", place: "lobi", face: null }, true);
     c.mode = "toLobby";
@@ -752,7 +754,7 @@ export class CharacterSim {
       const e = this.lobbyEntry(c);
       c.x = e.x;
       c.y = e.y;
-      this.log(c, "lobiye indi");
+      this.log(c, tr("lobiye indi"));
       this.goSeat(c);
       return;
     }
@@ -760,7 +762,7 @@ export class CharacterSim {
       c.lobby = false;
       c.x = DOOR.x;
       c.y = DOOR.y;
-      this.log(c, "odasına döndü");
+      this.log(c, tr("odasına döndü"));
       const b = c.back;
       c.back = null;
       c.fast = true;
@@ -772,10 +774,10 @@ export class CharacterSim {
     if (a.face) c.dir = dirOf(Math.sign(a.face.x - c.x), Math.sign(a.face.y - c.y)) ?? c.dir;
     if (a.mode === "leaving") {
       c.gone = true;
-      this.log(c, "kapıdan çıktı");
+      this.log(c, tr("kapıdan çıktı"));
       return;
     }
-    this.log(c, a.place);
+    this.log(c, tr(a.place));
     if (a.mode === "working" && c.toolDone) this.startLinger(c);
     if (a.mode === "error") c.until = this.t + ERROR_MS;
   }
@@ -845,7 +847,7 @@ export class CharacterSim {
     const have = this.chars.get(e.sessionId);
     if (have) return have;
     const c = this.create(e.sessionId, e.sessionId, e.projectId);
-    this.log(c, "kapıdan girdi");
+    this.log(c, tr("kapıdan girdi"));
     this.goDesk(c, "sit");
     return c;
   }
@@ -982,7 +984,7 @@ export class CharacterSim {
       }
       const r = rand(`${c.id}#${this.t}`);
       if (r < 0.2) {
-        c.job = "kahve molası";
+        c.job = tr("kahve molası");
         this.goTo(c, COFFEE.access, {
           mode: "coffee",
           anim: "drink",
@@ -997,7 +999,7 @@ export class CharacterSim {
           },
           c,
         );
-        c.job = "dolaşıyor";
+        c.job = tr("dolaşıyor");
         if (t)
           this.goTo(c, t, { mode: "wander", anim: "idle", place: "odada dolaşıyor", face: null });
         else c.wanderAt = this.t + 5000;
@@ -1018,14 +1020,14 @@ export class CharacterSim {
       c.wanderAt = null;
       c.dir = dirOf(Math.sign(Math.round(o.x - c.x)), Math.sign(Math.round(o.y - c.y))) ?? c.dir;
       c.anim = first ? "wave" : "idle";
-      c.job = "sohbet ediyor";
+      c.job = tr("sohbet ediyor");
       const icon = pick(CHATTER.icons, `${c.id}i${this.t}`);
       const text = first
-        ? pick(CHATTER.phrases, `${c.id}p${this.t}`)
-        : pick(CHATTER.replies, `${c.id}r${this.t}`);
+        ? pick((lang() === "en" ? chatterEn : CHATTER).phrases, `${c.id}p${this.t}`)
+        : pick((lang() === "en" ? chatterEn : CHATTER).replies, `${c.id}r${this.t}`);
       c.balloon = { icon, text, since: this.t, sticky: false };
     }
-    this.log(a, `sohbet: ${b.id}`);
+    this.log(a, tr("sohbet: {who}", { who: b.id }));
   }
 
   private endChat(c: Character) {
@@ -1048,7 +1050,7 @@ export class CharacterSim {
 
   private fail(c: Character) {
     c.until = null;
-    this.log(c, "hata");
+    this.log(c, tr("hata"));
     if (c.path.length) {
       c.path = [c.path[0]];
       c.arrive = { mode: "error", anim: "error", place: c.place, face: null };

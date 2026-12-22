@@ -1,0 +1,18 @@
+{
+  "icons": ["coffee", "chat", "laugh", "thumb"],
+  "phrases": [
+    "Did the tests pass?",
+    "Coffee?",
+    "Seen this bug?",
+    "What did you do today?",
+    "Did you commit?",
+    "Weekend plans?",
+    "Merge conflict again?",
+    "Is lint clean?",
+    "What's for lunch?",
+    "Where's the cat?",
+    "How long was the build?",
+    "Read the gazette?"
+  ],
+  "replies": ["Yes!", "Not yet", "I'll check", "Exactly", "Let's talk later", "Coffee sounds good"]
+}

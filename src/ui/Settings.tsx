@@ -1,4 +1,5 @@
 // Settings (§10, Faz 11): every option in one panel, in tabs.
+import { LANGS, lang, tr } from "../i18n";
 import { useEffect, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { P } from "../game/palette";
@@ -37,7 +38,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="debug settings" data-testid="settings">
       <h2>
-        Ayarlar <button onClick={onClose}>Kapat</button>
+        {tr("Ayarlar")} <button onClick={onClose}>{tr("Kapat")}</button>
       </h2>
       <div className="tabs" role="tablist">
         {TABS.map(([id, label]) => (
@@ -49,7 +50,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             data-testid={`tab-${id}`}
             onClick={() => setTab(id)}
           >
-            {label}
+            {tr(label)}
           </button>
         ))}
       </div>
@@ -123,7 +124,26 @@ function GeneralSettings() {
   const rooms = useOffice((s) => s.rooms);
   return (
     <>
-      <h3>Başlangıç</h3>
+      <h3>{tr("Dil")}</h3>
+      <label className="row">
+        <select
+          value={lang()}
+          aria-label="Dil / Language"
+          data-testid="lang"
+          onChange={(e) => setPref("ui_lang", e.target.value)}
+        >
+          {Object.entries(LANGS).map(([k, name]) => (
+            <option key={k} value={k}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="muted">
+        {tr("Uygulama seçtiğin dilde yeniden yüklenir. Basılmış gazeteler eski dilinde kalır.")}
+      </p>
+
+      <h3>{tr("Başlangıç")}</h3>
       <label className="row">
         <input
           type="checkbox"
@@ -138,20 +158,20 @@ function GeneralSettings() {
             );
           }}
         />
-        Windows açılınca Mesai'yi başlat (pencere açılmaz, tepside bekler)
+        {tr("Windows açılınca Mesai'yi başlat (pencere açılmaz, tepside bekler)")}
       </label>
-      {!inTauri && <p className="muted">Yalnızca masaüstü uygulamasında çalışır.</p>}
+      {!inTauri && <p className="muted">{tr("Yalnızca masaüstü uygulamasında çalışır.")}</p>}
       {autoErr && <p className="warn">⚠ {autoErr}</p>}
 
-      <h3>Kamera</h3>
+      <h3>{tr("Kamera")}</h3>
       <label className="row">
         <input type="checkbox" checked={focus} onChange={(e) => setFocus(e.target.checked)} />
-        Onay isteyen odaya kamerayı otomatik kaydır
+        {tr("Onay isteyen odaya kamerayı otomatik kaydır")}
       </label>
 
-      <h3>Arşiv katı</h3>
+      <h3>{tr("Arşiv katı")}</h3>
       <label className="row">
-        Şu kadar gün etkinlik olmayan odalar Arşiv katına insin:
+        {tr("Şu kadar gün etkinlik olmayan odalar Arşiv katına insin:")}
         <input
           type="number"
           min={1}
@@ -163,13 +183,13 @@ function GeneralSettings() {
             setDays(e.target.value, ok);
           }}
         />
-        gün
+        {tr("gün ")}
       </label>
       <p className="muted">
-        Lobideki asansöre tıklayınca Arşiv katına inersin, tekrar tıklayınca dönersin.
+        {tr("Lobideki asansöre tıklayınca Arşiv katına inersin, tekrar tıklayınca dönersin.")}
       </p>
 
-      <h3>Gizlilik</h3>
+      <h3>{tr("Gizlilik")}</h3>
       <label className="row">
         <input
           type="checkbox"
@@ -177,22 +197,23 @@ function GeneralSettings() {
           checked={hidePrompts}
           onChange={(e) => setHidePrompts(e.target.checked)}
         />
-        Prompt metinlerini gösterme (detay panelinde "gizli" yazar; veriler yalnızca bu
-        bilgisayarda)
+        {tr(
+          'Prompt metinlerini gösterme (detay panelinde "gizli" yazar; veriler yalnızca bu bilgisayarda)',
+        )}
       </label>
 
-      <h3>Mini pencere</h3>
+      <h3>{tr("Mini pencere")}</h3>
       <label className="row">
-        Gösterilen:
+        {tr("Gösterilen:")}
         <select value={mode} onChange={(e) => setMode(e.target.value)} data-testid="mini-mode">
-          <option value="auto">Otomatik (onay bekleyen, yoksa son aktif oda)</option>
-          <option value="room">Sabit oda</option>
-          <option value="board">Bina</option>
+          <option value="auto">{tr("Otomatik (onay bekleyen, yoksa son aktif oda)")}</option>
+          <option value="room">{tr("Sabit oda")}</option>
+          <option value="board">{tr("Bina")}</option>
         </select>
       </label>
       {mode === "room" && (
         <label className="row">
-          Oda:
+          {tr("Oda:")}
           <select value={miniRoom} onChange={(e) => setMiniRoom(e.target.value)}>
             <option value="">—</option>
             {Object.values(rooms).map((r) => (
@@ -204,7 +225,7 @@ function GeneralSettings() {
         </label>
       )}
       <label className="row">
-        Saydamlık:
+        {tr("Saydamlık:")}
         <input
           type="range"
           min={30}
@@ -213,9 +234,9 @@ function GeneralSettings() {
           value={Number(opacity) || 100}
           onChange={(e) => setOpacity(e.target.value)}
         />
-        %{opacity}
+        {tr("%{n}", { n: opacity })}
       </label>
-      <p className="muted">Mini pencere: Ctrl+Alt+O veya tepsi menüsü.</p>
+      <p className="muted">{tr("Mini pencere: Ctrl+Alt+O veya tepsi menüsü.")}</p>
     </>
   );
 }
@@ -225,7 +246,7 @@ const THRESHOLDS = [
   ["wd_tool_min", "Bir araç çağrısı şu kadar sürerse ❓ göster", 3, "dk"],
   ["wd_shell_min", "Kabuk komutu (Bash) için eşik", 15, "dk"],
   ["wd_prompt_min", "İstek cevapsız kalırsa uyar", 5, "dk"],
-  ["wd_err_count", "Hata serisi: şu kadar hata", 3, "hata"],
+  ["wd_err_count", "Hata serisi: şu kadar hata", 3, "adet"],
   ["wd_err_window_min", "… şu süre içinde", 2, "dk"],
   ["wd_ghost_min", "Sessiz oturumu kapalı say", 30, "dk"],
 ] as const;
@@ -239,7 +260,7 @@ const CONTEXT_LIMITS = [
 function ThresholdSettings() {
   return (
     <>
-      <h3>Token tasarrufu</h3>
+      <h3>{tr("Token tasarrufu")}</h3>
       <table className="thresholds">
         <tbody>
           {CONTEXT_LIMITS.map(([key, label, def, unit]) => (
@@ -247,7 +268,7 @@ function ThresholdSettings() {
           ))}
         </tbody>
       </table>
-      <h3>Takılı ajan eşikleri</h3>
+      <h3>{tr("Takılı ajan eşikleri")}</h3>
       <table className="thresholds">
         <tbody>
           {THRESHOLDS.map(([key, label, def, unit]) => (
@@ -255,7 +276,7 @@ function ThresholdSettings() {
           ))}
         </tbody>
       </table>
-      <p className="muted">Değişiklikler hemen uygulanır.</p>
+      <p className="muted">{tr("Değişiklikler hemen uygulanır.")}</p>
     </>
   );
 }
@@ -266,7 +287,7 @@ function ThresholdRow(p: { k: string; label: string; def: number; unit: string }
   const max = p.k === "ctx_warn_pct" ? 100 : p.k === "ctx_warn_k" ? 1000 : 600;
   return (
     <tr>
-      <td>{p.label}</td>
+      <td>{tr(p.label)}</td>
       <td>
         <input
           type="number"
@@ -279,7 +300,7 @@ function ThresholdRow(p: { k: string; label: string; def: number; unit: string }
             setV(e.target.value, Number.isInteger(n) && n >= min && n <= max);
           }}
         />{" "}
-        {p.unit}
+        {tr(p.unit)}
       </td>
     </tr>
   );
@@ -314,8 +335,8 @@ function RoomSettings() {
   const temp = Object.values(rooms).filter((r) => isTempRoom(r.id)).length;
   return (
     <>
-      <h3>Odalar</h3>
-      {list.length === 0 && <p className="muted">Henüz oda yok.</p>}
+      <h3>{tr("Odalar")}</h3>
+      {list.length === 0 && <p className="muted">{tr("Henüz oda yok.")}</p>}
       <table className="rooms">
         <tbody>
           {list.map((r) => (
@@ -332,14 +353,14 @@ function RoomSettings() {
                 />
               </td>
               <td>
-                <label title="Ofiste gösterme (kayıtlar silinmez)">
+                <label title={tr("Ofiste gösterme (kayıtlar silinmez)")}>
                   <input
                     type="checkbox"
                     data-testid={`hide-${r.id}`}
                     checked={!!ov[r.id]?.hidden}
                     onChange={(e) => update(r.id, { hidden: e.target.checked || undefined })}
                   />{" "}
-                  Gizle
+                  {tr("Gizle")}
                 </label>
               </td>
               <td className="swatches">
@@ -358,12 +379,18 @@ function RoomSettings() {
         </tbody>
       </table>
       <p className="muted">
-        Boş ad: klasör adı kullanılır. Renge tekrar tıklayınca varsayılana döner. Gizlenen oda
-        ofiste görünmez; oturum kayıtları silinmez.
+        {tr(
+          "Boş ad: klasör adı kullanılır. Renge tekrar tıklayınca varsayılana döner. Gizlenen oda ofiste görünmez; oturum kayıtları silinmez.",
+        )}
       </p>
       {temp > 0 && (
         <p className="muted">
-          Geçici klasörlerdeki {temp} oturum (test ve deneme oturumları) oda olarak gösterilmiyor.
+          {tr(
+            "Geçici klasörlerdeki {n} oturum (test ve deneme oturumları) oda olarak gösterilmiyor.",
+            {
+              n: temp,
+            },
+          )}
         </p>
       )}
     </>

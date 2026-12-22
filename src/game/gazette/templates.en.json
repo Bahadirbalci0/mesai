@@ -1,0 +1,71 @@
+{
+  "phase_done": [
+    "Phase {faz} is done in the {proje} room!",
+    "Big day: {proje} finished phase {faz}",
+    "The {proje} team crossed the phase {faz} line",
+    "Phase {faz} complete! The {proje} room is celebrating"
+  ],
+  "phase_many": [
+    "{n} phases completed at once in the {proje} room!",
+    "Record day: {proje} left {n} phases behind",
+    "{proje} keeps going: {n} phases finished today"
+  ],
+  "busiest": [
+    "Busiest room: {proje} (sessions: {n})",
+    "Star of the day: the {proje} room (sessions: {n})",
+    "The lights never went out in {proje} (sessions: {n})",
+    "Most crowded room in the office: {proje} (sessions: {n})"
+  ],
+  "agent": [
+    "{ajan} was today's subagent (calls: {n})",
+    "Most wanted subagent: {ajan} (tasks: {n})",
+    "{ajan} had a busy day (tasks: {n})",
+    "Every knock on the door was for {ajan} (calls: {n})"
+  ],
+  "agent_top": [
+    "{n} of {toplam} subagent tasks went to {ajan}",
+    "Most wanted subagent: {ajan}, with {n} of {toplam} tasks",
+    "{ajan} leads: {n} of {toplam} subagent tasks"
+  ],
+  "agent_many": [
+    "{tur} different subagents were called {toplam} times",
+    "{toplam} knocks on the door from {tur} kinds of subagent",
+    "Subagents were busy: {tur} kinds, {toplam} tasks"
+  ],
+  "badge": [
+    "New badge: {rozet}!",
+    "Another one on the badge wall: {rozet}",
+    "The office earned the {rozet} badge",
+    "Congratulations! The {rozet} badge is ours"
+  ],
+  "git": [
+    "Commits: {commit}, pushes: {push}",
+    "A lively day in the repos. Commits: {commit}, pushes: {push}",
+    "Bell rings: {commit}, rocket launches: {push}"
+  ],
+  "marathon": [
+    "Marathon of the day: a session of {sure} ({proje})",
+    "{sure} of non-stop work in the {proje} room",
+    "The endurance award goes to the {proje} room: {sure}"
+  ],
+  "tests": [
+    "Failures at the test bench: {n}, fixed: {m}",
+    "Red lights at the bench: {n}, turned green: {m}",
+    "Test failures reported: {n}, repaired: {m}"
+  ],
+  "tests_clean": [
+    "Runs at the test bench: {n}, no failures",
+    "A spotless day at the bench. Runs: {n}, failures: 0",
+    "Test runs: {n}, all green"
+  ],
+  "work": [
+    "Today's requests: {istek}, tools run: {arac}",
+    "The desks were full. Requests: {istek}, jobs: {arac}",
+    "A productive day. Tool calls: {arac}, requests: {istek}"
+  ],
+  "quiet": [
+    "A calm day at the office",
+    "The desks were empty today and the coffee machine rested",
+    "Quiet day: the office is waiting for its next task"
+  ]
+}

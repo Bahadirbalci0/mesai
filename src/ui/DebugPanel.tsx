@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inTauri, invoke, listen, onAgentEvents } from "../bridge";
 import { clock, formatTokens, timeAgo } from "../format";
@@ -60,9 +61,11 @@ export function DebugPanel() {
   }, [refresh]);
 
   if (!inTauri)
-    return <div className="debug">Debug ekranı yalnızca masaüstü uygulamasında çalışır.</div>;
-  if (error) return <div className="debug">Hata: {error}</div>;
-  if (!snap) return <div className="debug">Yükleniyor…</div>;
+    return (
+      <div className="debug">{tr("Debug ekranı yalnızca masaüstü uygulamasında çalışır.")}</div>
+    );
+  if (error) return <div className="debug">{tr("Hata: {e}", { e: error })}</div>;
+  if (!snap) return <div className="debug">{tr("Yükleniyor…")}</div>;
 
   const totalToday = snap.todayTokens.reduce(
     (a, r) => a + r.input + r.output + r.cacheCreate + r.cacheRead,
@@ -71,10 +74,10 @@ export function DebugPanel() {
 
   return (
     <div className="debug" data-testid="debug-panel">
-      <h2>Debug — {snap.backfillDone ? "hazır" : "geçmiş okunuyor…"}</h2>
-      <p className="muted">Son güncelleme: {clock(lastUpdate)}</p>
+      <h2>Debug — {snap.backfillDone ? tr("hazır") : tr("geçmiş okunuyor…")}</h2>
+      <p className="muted">{tr("Son güncelleme: {time}", { time: clock(lastUpdate) })}</p>
 
-      <h3>Karakter hareketleri</h3>
+      <h3>{tr("Karakter hareketleri")}</h3>
       <table data-testid="char-trace">
         <tbody>
           {trace
@@ -91,44 +94,42 @@ export function DebugPanel() {
         </tbody>
       </table>
 
-      <h3>Projeler ({snap.projects.length})</h3>
+      <h3>{tr("Projeler ({n})", { n: snap.projects.length })}</h3>
       <table>
         <tbody>
           {snap.projects.map((p) => (
             <tr key={p.id} title={p.root}>
               <td>{p.name}</td>
-              <td>{p.sessionCount} oturum</td>
-              <td>{p.lastActivity ? timeAgo(p.lastActivity) + " önce" : "-"}</td>
+              <td>{tr("{n} oturum", { n: p.sessionCount })}</td>
+              <td>{p.lastActivity ? tr("{ago} önce", { ago: timeAgo(p.lastActivity) }) : "-"}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
-      <h3>Aktif oturumlar ({snap.activeSessions.length})</h3>
+      <h3>{tr("Aktif oturumlar ({n})", { n: snap.activeSessions.length })}</h3>
       <table>
         <tbody>
           {snap.activeSessions.map((s) => (
             <tr key={s.id}>
               <td>{s.projectName}</td>
               <td className="mono">{s.id.slice(0, 8)}</td>
-              <td>{KIND_LABEL[s.lastKind ?? ""] ?? s.lastKind}</td>
-              <td>{timeAgo(s.lastEventAt)} önce</td>
+              <td>{tr(KIND_LABEL[s.lastKind ?? ""] ?? s.lastKind ?? "")}</td>
+              <td>{tr("{ago} önce", { ago: timeAgo(s.lastEventAt) })}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
-      <h3>
-        Bugünkü token ({snap.today}): {formatTokens(totalToday)}
-      </h3>
+      <h3>{tr("Bugünkü token ({day}): {n}", { day: snap.today, n: formatTokens(totalToday) })}</h3>
       <table>
         <thead>
           <tr>
-            <th>Proje</th>
-            <th>Girdi</th>
-            <th>Çıktı</th>
-            <th>Cache yazma</th>
-            <th>Cache okuma</th>
+            <th>{tr("Proje")}</th>
+            <th>{tr("Girdi")}</th>
+            <th>{tr("Çıktı")}</th>
+            <th>{tr("Cache yazma")}</th>
+            <th>{tr("Cache okuma")}</th>
           </tr>
         </thead>
         <tbody>
@@ -144,7 +145,7 @@ export function DebugPanel() {
         </tbody>
       </table>
 
-      <h3>Son 50 olay</h3>
+      <h3>{tr("Son 50 olay")}</h3>
       <table className="events">
         <tbody>
           {snap.recentEvents.map((e) => (
@@ -153,7 +154,7 @@ export function DebugPanel() {
               <td>{e.source === "hook" ? "🪝" : "📄"}</td>
               <td>{snap.projects.find((p) => p.id === e.projectId)?.name ?? "?"}</td>
               <td>{e.agentType ? `↳ ${e.agentType}` : e.sessionId.slice(0, 8)}</td>
-              <td>{KIND_LABEL[e.kind] ?? e.kind}</td>
+              <td>{tr(KIND_LABEL[e.kind] ?? e.kind)}</td>
               <td>{e.tool ? `${e.tool.category}: ${e.tool.summary}` : (e.text ?? "")}</td>
             </tr>
           ))}

@@ -1,4 +1,5 @@
 // Building scene: layers, depth sorting, camera input, render-on-demand.
+import { tr } from "../i18n";
 import { Application, Container, Graphics } from "pixi.js";
 import {
   buildingSize,
@@ -519,7 +520,7 @@ export class OfficeScene {
     g.zIndex = Math.floor((cat.x + cat.y + (anim === "hide" ? 1 : 0)) * 100) + 60;
     bg.clear();
     if (balloon) {
-      drawBalloon(bg, balloon === "mrrr" ? "heart" : "question", balloon, true, false);
+      drawBalloon(bg, balloon === "mrrr" ? "heart" : "question", tr(balloon), true, false);
       bg.position.set(Math.round(p.x), Math.round(p.y) - 12);
     }
     return true;
@@ -970,7 +971,7 @@ export class OfficeScene {
         const q = toScreen(r.ox + ROOM_W / 2, r.oy + ROOM_H / 2);
         g.position.set(Math.round(q.x), Math.round(q.y - WALL_TILES * TILE_H));
         drawConfetti(g, t, 40, 70, 60);
-        drawBanner(g, `FAZ ${e.text} TAMAM!`);
+        drawBanner(g, tr("FAZ {n} TAMAM!", { n: e.text }));
       }
     }
     this.effects = keep;
@@ -997,22 +998,25 @@ export class OfficeScene {
 
   private boardTipAt(px: number, py: number): string | null {
     const s = this.wallThingAt(px, py);
-    if (s?.type === "gazette") return "Ofis Gazetesi: okumak için tıkla";
+    if (s?.type === "gazette") return tr("Ofis Gazetesi: okumak için tıkla");
     if (s?.type === "elevator")
       return this.archiveFloor
-        ? "Asansör: ofise dön"
-        : `Asansör: Arşiv katına in (${this.archivedCount} oda)`;
+        ? tr("Asansör: ofise dön")
+        : tr("Asansör: Arşiv katına in ({n} oda)", { n: this.archivedCount });
     if (s?.type !== "board") return null;
     const b = this.projectBoards.get(s.projectId);
     const parts: string[] = [];
     if (b?.progress) {
       const p = b.progress;
-      parts.push(`Faz ${p.done}/${p.total} bitti${p.current ? ` · sıradaki: ${p.current}` : ""}`);
+      parts.push(
+        tr("Faz {a}/{b} bitti", { a: p.done, b: p.total }) +
+          (p.current ? tr(" · sıradaki: {n}", { n: p.current }) : ""),
+      );
     }
     if (b?.git) {
       const g = b.git;
-      const ab = g.upstream ? ` · ↑${g.ahead} ↓${g.behind}` : " · upstream yok";
-      parts.push(`${g.branch} · ${g.dirty} değişiklik${ab}`);
+      const ab = g.upstream ? ` · ↑${g.ahead} ↓${g.behind}` : tr(" · upstream yok");
+      parts.push(`${g.branch} · ${tr("{n} değişiklik", { n: g.dirty })}${ab}`);
     }
     return parts.join(" — ") || null;
   }
@@ -1027,7 +1031,11 @@ export class OfficeScene {
         const f = this.binFill(b.sessionId);
         if (!f) return null;
         const k = (n: number) => (n >= 1_000_000 ? formatTokens(n) : `${Math.round(n / 1000)}k`);
-        return `Bağlam: yaklaşık %${Math.round(f.ratio * 100)} (${k(f.used)} / ${k(f.window)})`;
+        return tr("Bağlam: yaklaşık %{pct} ({used} / {window})", {
+          pct: Math.round(f.ratio * 100),
+          used: k(f.used),
+          window: k(f.window),
+        });
       }
     }
     return null;
@@ -1118,7 +1126,7 @@ export class OfficeScene {
     this.setHover(id);
     if (!id && this.catAt(px, py)) {
       this.onTooltip?.(
-        `${this.catName} · ${this.cat.mood} (sevmek için tıkla)`,
+        tr("{name} · {mood} (sevmek için tıkla)", { name: this.catName, mood: tr(this.cat.mood) }),
         px / this.dpr,
         py / this.dpr,
       );

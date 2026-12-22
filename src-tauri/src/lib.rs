@@ -12,6 +12,7 @@ pub mod hook_normalize;
 pub mod hook_server;
 pub mod hooks_installer;
 pub mod hooks_ops;
+pub mod i18n;
 pub mod ingest;
 pub mod live;
 pub mod progress;
@@ -56,6 +57,7 @@ pub fn run() {
                 eprintln!("veritabanı onarıldı; bozuk dosya: {}", bad.display());
             }
             let db = db::Db::open(&db_path)?;
+            i18n::set(db.get_setting(i18n::KEY).as_deref());
             let mut hook_rx = None;
             let token = hooks_ops::ensure_token(&db);
             let preferred = hooks_ops::stored_port(&db);

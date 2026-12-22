@@ -1,4 +1,5 @@
 // Derived, UI-facing view of the character simulation (§5.7.1 "Seni bekleyenler").
+import { tr } from "../i18n";
 import { create } from "zustand";
 import type { Character, TeamEntry } from "../game/sim";
 
@@ -30,7 +31,7 @@ export function groupOf(c: Character, now: number): Group {
     return "takili";
   if (c.doneAt !== null && now - c.doneAt < DONE_WINDOW_MS) return "bitti";
   if (c.mode === "working" || c.mode === "walking" || c.mode === "error") return "calisiyor";
-  if (c.job === "düşünüyor") return "calisiyor";
+  if (c.job === tr("düşünüyor")) return "calisiyor";
   return "bosta";
 }
 
@@ -58,7 +59,7 @@ export function liveRows(
         };
       const group = groupOf(c, now);
       const job =
-        group === "takili" && c.alert ? c.alert.text : group === "bitti" ? "tur bitti" : c.job;
+        group === "takili" && c.alert ? c.alert.text : group === "bitti" ? tr("tur bitti") : c.job;
       const since = group === "takili" && c.alert ? c.alert.since : c.since;
       return {
         sessionId: c.sessionId,

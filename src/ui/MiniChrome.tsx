@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import type { OfficeScene } from "../game/scene";
@@ -60,7 +61,7 @@ export function MiniChrome({
     mode === "board" ? "" : mode === "room" ? fixed : (waiting[0]?.projectId ?? latest);
   const label =
     mode === "board"
-      ? "Pano"
+      ? tr("Pano")
       : (rooms[target]?.name ?? (target || "—")) + (mode === "room" ? " 📌" : "");
 
   // keep the camera on the target (re-run when the target or the window size changes)
@@ -100,8 +101,11 @@ export function MiniChrome({
       </div>
       {mode === "board" && (
         <div className="mini-summary">
-          ✋ {waiting.length} onay · ⚠️ {rows.filter((r) => r.group === "takili").length} takılı ·
-          ⚙️ {rows.filter((r) => r.group === "calisiyor").length} çalışıyor
+          {tr("✋ {a} onay · ⚠️ {b} takılı · ⚙️ {c} çalışıyor", {
+            a: waiting.length,
+            b: rows.filter((r) => r.group === "takili").length,
+            c: rows.filter((r) => r.group === "calisiyor").length,
+          })}
         </div>
       )}
       {menu && (
@@ -111,10 +115,10 @@ export function MiniChrome({
           onClick={(e) => e.stopPropagation()}
         >
           <button className={mode === "auto" ? "on" : ""} onClick={() => setMode("auto")}>
-            Otomatik (onay bekleyen / son oda)
+            {tr("Otomatik (onay bekleyen / son oda)")}
           </button>
           <button className={mode === "board" ? "on" : ""} onClick={() => setMode("board")}>
-            Pano
+            {tr("Pano")}
           </button>
           {Object.values(rooms)
             .sort((a, b) => b.lastActivity - a.lastActivity)
@@ -129,7 +133,7 @@ export function MiniChrome({
               </button>
             ))}
           <label style={{ display: "block", padding: "4px 6px" }}>
-            Saydamlık %{opacity}
+            {tr("Saydamlık %{n}", { n: opacity })}
             <input
               type="range"
               min={40}
@@ -140,9 +144,11 @@ export function MiniChrome({
               style={{ width: "100%" }}
             />
           </label>
-          {inTauri && <button onClick={() => void invoke("main_show")}>Ana pencereyi aç</button>}
           {inTauri && (
-            <button onClick={() => void invoke("mini_toggle")}>Mini pencereyi kapat</button>
+            <button onClick={() => void invoke("main_show")}>{tr("Ana pencereyi aç")}</button>
+          )}
+          {inTauri && (
+            <button onClick={() => void invoke("mini_toggle")}>{tr("Mini pencereyi kapat")}</button>
           )}
         </div>
       )}

@@ -4,7 +4,7 @@
 
 A desktop app that shows every Claude Code session on your computer live in an isometric pixel-art office. Each project is a room and each session is a character. It walks to the bookshelf to read a file and to the test bench to run tests, and raises a hand when it needs your approval. Subagents arrive as small workers and leave a report on the desk when they finish.
 
-"Mesai" is Turkish for "working hours". **The app's interface is currently in Turkish only.**
+"Mesai" is Turkish for "working hours". The app is available in English and Turkish: it follows your system language, and you can change it in **Settings → General → Language**.
 
 Everything runs locally: no external service, account or paid API.
 

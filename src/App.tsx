@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inTauri, invoke, listen, onAgentEvents } from "./bridge";
 import { archivedRooms, visibleRooms } from "./game/building";
@@ -461,7 +462,10 @@ function MainChrome({
       )}
       <div className="toolbar">
         {inTauri && (
-          <button title="Mini pencere (Ctrl+Alt+O)" onClick={() => void invoke("mini_toggle")}>
+          <button
+            title={tr("Mini pencere (Ctrl+Alt+O)")}
+            onClick={() => void invoke("mini_toggle")}
+          >
             ▣ Mini
           </button>
         )}
@@ -473,7 +477,7 @@ function MainChrome({
             setPanel((p) => (p === "gazette" ? null : "gazette"));
           }}
         >
-          📰 Gazete
+          {tr("📰 Gazete")}
         </button>
         <button
           className={panel === "trophies" ? "on" : ""}
@@ -483,7 +487,7 @@ function MainChrome({
             setPanel((p) => (p === "trophies" ? null : "trophies"));
           }}
         >
-          🏆 Başarımlar
+          {tr("🏆 Başarımlar")}
         </button>
         <button
           className={panel === "usage" ? "on" : ""}
@@ -493,7 +497,7 @@ function MainChrome({
             setPanel((p) => (p === "usage" ? null : "usage"));
           }}
         >
-          📊 Kullanım
+          {tr("📊 Kullanım")}
         </button>
         <button
           className={panel === "agents" ? "on" : ""}
@@ -503,7 +507,7 @@ function MainChrome({
             setPanel((p) => (p === "agents" ? null : "agents"));
           }}
         >
-          🤖 Ajanlar
+          {tr("🤖 Ajanlar")}
         </button>
         <button
           className={panel === "debug" ? "on" : ""}
@@ -522,7 +526,7 @@ function MainChrome({
             setPanel((p) => (p === "hooks" ? null : "hooks"));
           }}
         >
-          ⚙ Ayarlar
+          {tr("⚙ Ayarlar")}
         </button>
       </div>
       {sel && !panel && <DetailPanel sel={sel} onClose={() => setSel(null)} />}

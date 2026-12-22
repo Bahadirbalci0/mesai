@@ -1,12 +1,14 @@
 //! Daily Office Gazette (§5.7.7): rule-based news from local data, stored per day in SQLite.
 
 use crate::db::{Db, local_day};
+use crate::i18n::pick;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 const TEMPLATES: &str = include_str!("../../src/game/gazette/templates.tr.json");
+const TEMPLATES_EN: &str = include_str!("../../src/game/gazette/templates.en.json");
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -98,7 +100,11 @@ pub fn stats(db: &Db, day: &str, commits: u32, pushes: u32) -> Stats {
             // hook and transcript may both report the same run: count each agent id once
             "subagent_start" if seen_agents.insert((sid.clone(), agent_id.clone())) => {
                 *agents
-                    .entry(agent_type.clone().unwrap_or_else(|| "alt ajan".into()))
+                    .entry(
+                        agent_type
+                            .clone()
+                            .unwrap_or_else(|| pick("alt ajan", "subagent").into()),
+                    )
                     .or_default() += 1
             }
             "tool_ok" | "tool_fail" => {
@@ -162,7 +168,7 @@ fn fnv(s: &str) -> u64 {
 
 /// Pick one of the 3–5 phrasings of a news kind (deterministic per day) and fill placeholders.
 pub fn render(day: &str, kind: &str, vars: &[(&str, String)]) -> String {
-    let t: Value = serde_json::from_str(TEMPLATES).unwrap_or(Value::Null);
+    let t: Value = serde_json::from_str(pick(TEMPLATES, TEMPLATES_EN)).unwrap_or(Value::Null);
     let list: Vec<&str> = t[kind]
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
@@ -178,12 +184,18 @@ pub fn render(day: &str, kind: &str, vars: &[(&str, String)]) -> String {
     s
 }
 
-pub fn duration_tr(ms: i64) -> String {
+pub fn duration(ms: i64) -> String {
     let m = ms / 60_000;
     if m >= 60 {
-        format!("{} sa {} dk", m / 60, m % 60)
+        format!(
+            "{} {} {} {}",
+            m / 60,
+            pick("sa", "h"),
+            m % 60,
+            pick("dk", "min")
+        )
     } else {
-        format!("{} dk", m.max(1))
+        format!("{} {}", m.max(1), pick("dk", "min"))
     }
 }
 
@@ -231,7 +243,7 @@ pub fn compose(day: &str, st: &Stats, created_at: i64) -> Issue {
         push(
             &mut news,
             "badge",
-            render(day, "badge", &[("rozet", b.clone())]),
+            render(day, "badge", &[("rozet", crate::i18n::badge(b))]),
         );
     }
     if st.commits > 0 || st.pushes > 0 {
@@ -257,7 +269,7 @@ pub fn compose(day: &str, st: &Stats, created_at: i64) -> Issue {
             render(
                 day,
                 "marathon",
-                &[("sure", duration_tr(*ms)), ("proje", p.clone())],
+                &[("sure", duration(*ms)), ("proje", p.clone())],
             ),
         );
     }
@@ -428,7 +440,7 @@ pub fn spawn_scheduler(
                         let _ = app
                             .notification()
                             .builder()
-                            .title("Ofis Gazetesi basıldı")
+                            .title(pick("Ofis Gazetesi basıldı", "The Office Gazette is out"))
                             .body(&issue.headline.text)
                             .show();
                     }

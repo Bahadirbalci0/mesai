@@ -225,6 +225,7 @@ pub fn pref_get(state: tauri::State<'_, AppState>, key: String) -> Result<Option
 
 #[tauri::command]
 pub fn pref_set(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     key: String,
     value: String,
@@ -242,6 +243,10 @@ pub fn pref_set(
         if let Ok(mut wd) = state.hub.watchdog.lock() {
             wd.set_thresholds(th);
         }
+    } else if key == crate::i18n::KEY {
+        drop(ing);
+        crate::i18n::set(Some(&value));
+        crate::windows::relabel_tray(&app);
     }
     Ok(())
 }
@@ -366,7 +371,8 @@ pub fn sound_pack_add(
     name: String,
     files: Vec<crate::sounds::InFile>,
 ) -> Result<usize, String> {
-    let dir = sounds_dir(&app).ok_or("veri klasörü yok")?;
+    let dir =
+        sounds_dir(&app).ok_or_else(|| crate::i18n::pick("veri klasörü yok", "no data folder"))?;
     crate::sounds::add(&dir, &name, &files)
 }
 
@@ -378,7 +384,7 @@ pub async fn agents_list(
     let db_path = state.db_path.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let claude = dirs::home_dir()
-            .ok_or("ev klasörü bulunamadı")?
+            .ok_or_else(|| crate::i18n::pick("ev klasörü bulunamadı", "home folder not found"))?
             .join(".claude");
         let projects: Vec<(String, String)> = crate::db::Db::open(&db_path)
             .and_then(|db| db.projects())
