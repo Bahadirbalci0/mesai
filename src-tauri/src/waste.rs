@@ -189,7 +189,8 @@ impl Scanner {
     }
 
     fn retire(&mut self, path: &str, reads: Vec<LiveRead>) {
-        for r in reads {
+        // an image has no text to estimate from
+        for r in reads.into_iter().filter(|r| r.tokens > 0) {
             let e = self.stale.entry(path.to_string()).or_default();
             e.0 += 1;
             e.1 += r.tokens;
@@ -305,6 +306,12 @@ mod tests {
         read(&mut sc, "4", json!({"file_path":"/p/a.rs"}), 4000);
         let r = sc.report();
         assert_eq!((r.stale_reads, r.stale_tokens), (3, 400));
+        let image = json!([{"type":"image"}]);
+        for id in ["i1", "i2"] {
+            let png = json!({"file_path":"/p/a.png"});
+            call(&mut sc, id, "Read", png, image.clone(), false);
+        }
+        assert_eq!(sc.report().stale_reads, 3, "images are not counted");
         let same = json!("File unchanged since last read.");
         let whole = json!({"file_path":"/p/a.rs"});
         call(&mut sc, "5", "Read", whole, same, false);
