@@ -6,15 +6,6 @@ Her şey yerel çalışır: dış servis, hesap veya ücretli API yok.
 
 > [Bahadirbalci0](https://github.com/Bahadirbalci0) tarafından geliştiriliyor. [fatihmbnn/ajan-ofisi](https://github.com/fatihmbnn/ajan-ofisi) üzerine kurulu; temeli için Fatih'e teşekkürler.
 
-## Mesai ile gelenler
-
-- **Yeni karakterler:** 6 farklı görünüm (kısa, uzun, topuz, kıvırcık, sakal ve gözlük, şapka) ve farklı ten renkleri; alt ajanlar dahil.
-- **Yeni odalar:** her projeye 4 renk temasından biri, desenli halı, yeni parke, masalara sandalye, lambader ve yeni bitkiler.
-- **Token tasarrufu:** bağlam büyüyünce uyarı, eskimiş dosya okumaları ve en uzun araç çıktıları.
-- **Terminale git:** karakterden oturumun terminal penceresine geçiş, kapalı oturum için devam komutu.
-- **Ajanlar arası iş:** kimin kime iş verdiğini gösterme ve iş verme metni hazırlama.
-- **Düzeltme:** Claude 5 modellerinin 1 milyon token'lık bağlam penceresi doğru hesaplanır.
-
 ![Mesai: alt ajanlar odada çalışıyor](docs/ekran/demo.gif)
 
 ![Bina](docs/ekran/bina.png)
