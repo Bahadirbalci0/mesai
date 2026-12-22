@@ -177,6 +177,22 @@ pub fn context_fill(
     crate::usage::context_fill(&ing.db, &session_ids).map_err(|e| e.to_string())
 }
 
+/// Token savings hints for one session. Async: a long transcript must not block the window.
+#[tauri::command(async)]
+pub fn session_waste(
+    state: tauri::State<'_, AppState>,
+    session_id: String,
+) -> Result<Option<crate::waste::WasteReport>, String> {
+    let path = {
+        let ing = state.ingestor.lock().map_err(|e| e.to_string())?;
+        ing.db
+            .transcript_path(&session_id)
+            .map_err(|e| e.to_string())?
+    };
+    path.map(|p| crate::waste::scan_cached(std::path::Path::new(&p)).map_err(|e| e.to_string()))
+        .transpose()
+}
+
 fn pref_key_ok(key: &str) -> bool {
     [
         "ui_", "notify_", "ctx_", "cost_", "gazette_", "wd_", "archive_", "privacy_", "room_",

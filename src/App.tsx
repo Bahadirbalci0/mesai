@@ -10,7 +10,7 @@ import { OfficeScene, type Selection } from "./game/scene";
 import { type AlertKind, CharacterSim } from "./game/sim";
 import { getPref, onPrefChange, setPref } from "./prefs";
 import { useCharTrace } from "./store/chars";
-import { liveRows, useLive } from "./store/live";
+import { type ContextFill, liveRows, useLive } from "./store/live";
 import { useOffice } from "./store/office";
 import type { AgentEvent, DebugSnapshot } from "./types";
 import { DebugPanel } from "./ui/DebugPanel";
@@ -50,7 +50,13 @@ function refreshLive() {
   const activeSubs: Record<string, string[]> = {};
   for (const c of sim.list())
     if (c.agentId && !c.gone && c.mode !== "leaving") (activeSubs[c.sessionId] ??= []).push(c.id);
+  const contexts: Record<string, ContextFill> = {};
+  for (const c of sim.list()) {
+    const f = c.agentId ? null : window.__office?.scene.binFill(c.id);
+    if (f) contexts[c.id] = { used: f.used, window: f.window };
+  }
   useLive.getState().set({
+    contexts,
     rows: liveRows(sim.list(), clock(), (id) => rooms[id]?.name ?? id),
     teams: Object.fromEntries([...sim.teams].map(([k, v]) => [k, [...v]])),
     activeSubs,
@@ -157,6 +163,7 @@ export default function App() {
           applyLevels(sceneRef.current, m.default as unknown as AchSnapshot),
         );
       scene.setContext([...replayContext.values()]);
+      if (frozen) refreshLive();
       scene.setRoomTokens([...replayTokens].map(([id, total]) => ({ id, total })));
     });
   }, []);

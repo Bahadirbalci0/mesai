@@ -190,6 +190,24 @@ canvas {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.wrow .wctx {
+  grid-column: 2 / -1;
+  color: #feae34;
+  font-size: 11px;
+}
+.ctxbar {
+  height: 8px;
+  background: #262b44;
+  border: 1px solid #3a4466;
+}
+.ctxbar i {
+  display: block;
+  height: 100%;
+  background: #0099db;
+}
+.ctxbar.high i {
+  background: #feae34;
+}
 .wrow.blink {
   animation: pulse 0.5s steps(2) 8;
 }

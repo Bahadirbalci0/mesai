@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { inTauri, invoke } from "../bridge";
 import { P } from "../game/palette";
+import { WARN_DEFAULTS } from "../contextAdvice";
 import { getPref, setPref } from "../prefs";
 import {
   ARCHIVE_DAYS_DEFAULT,
@@ -229,9 +230,23 @@ const THRESHOLDS = [
   ["wd_ghost_min", "Sessiz oturumu kapalı say", 30, "dk"],
 ] as const;
 
+/** When to suggest /compact or /clear; whichever is reached first. */
+const CONTEXT_LIMITS = [
+  ["ctx_warn_pct", "Bağlam şu kadar dolunca uyar", WARN_DEFAULTS.pct, "%"],
+  ["ctx_warn_k", "… ya da şu kadar token olunca", WARN_DEFAULTS.k, "bin"],
+] as const;
+
 function ThresholdSettings() {
   return (
     <>
+      <h3>Token tasarrufu</h3>
+      <table className="thresholds">
+        <tbody>
+          {CONTEXT_LIMITS.map(([key, label, def, unit]) => (
+            <ThresholdRow key={key} k={key} label={label} def={def} unit={unit} />
+          ))}
+        </tbody>
+      </table>
       <h3>Takılı ajan eşikleri</h3>
       <table className="thresholds">
         <tbody>
@@ -248,6 +263,7 @@ function ThresholdSettings() {
 function ThresholdRow(p: { k: string; label: string; def: number; unit: string }) {
   const [v, setV] = usePref(p.k, String(p.def));
   const min = p.k === "wd_err_count" ? 2 : 1;
+  const max = p.k === "ctx_warn_pct" ? 100 : p.k === "ctx_warn_k" ? 1000 : 600;
   return (
     <tr>
       <td>{p.label}</td>
@@ -255,12 +271,12 @@ function ThresholdRow(p: { k: string; label: string; def: number; unit: string }
         <input
           type="number"
           min={min}
-          max={600}
+          max={max}
           value={v}
           data-testid={p.k}
           onChange={(e) => {
             const n = Number(e.target.value);
-            setV(e.target.value, Number.isInteger(n) && n >= min && n <= 600);
+            setV(e.target.value, Number.isInteger(n) && n >= min && n <= max);
           }}
         />{" "}
         {p.unit}

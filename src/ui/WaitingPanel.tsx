@@ -1,5 +1,6 @@
 import { GROUPS, useLive } from "../store/live";
-import { timeAgo } from "../format";
+import { formatTokens, timeAgo } from "../format";
+import { contextWarning, useWarnLimits } from "../contextAdvice";
 import { Portrait } from "./Portrait";
 
 /** "Seni bekleyenler" (§5.7.1): sessions grouped by what they need from you. */
@@ -14,7 +15,8 @@ export function WaitingPanel({
   setAutoFocus: (v: boolean) => void;
   onClose: () => void;
 }) {
-  const { rows, now, blink } = useLive();
+  const { rows, now, blink, contexts } = useLive();
+  const limits = useWarnLimits();
   return (
     <div className="waiting" data-testid="waiting-panel">
       <div className="waiting-head">
@@ -42,6 +44,11 @@ export function WaitingPanel({
                 <span className="wroom">{r.room}</span>
                 <span className="wjob">{r.job || "—"}</span>
                 <span className="muted">{timeAgo(r.since, now)}</span>
+                {contextWarning(contexts[r.sessionId], limits) && (
+                  <span className="wctx" data-testid="ctx-warning">
+                    🗑 Bağlam {formatTokens(contexts[r.sessionId].used)}: /compact veya /clear
+                  </span>
+                )}
               </button>
             ))}
           </section>

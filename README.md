@@ -19,6 +19,7 @@ Her şey yerel çalışır: dış servis, hesap veya ücretli API yok.
 - **Alt ajanlar:** her subagent küçük bir karakter; fareyle patronun üstüne gelince ekip çizgileri, bitince masaya rapor kağıdı.
 - **Takılı ajan uyarısı:** uzun süren araç çağrısı, cevapsız istek, hata serisi (eşikler ayarlanabilir).
 - **Kullanım raporu:** gün / 7 / 30 gün token, proje tablosu, ısı haritası; odalarda bugünün token panosu ve bağlam çöp kutusu.
+- **Token tasarrufu:** bağlam büyüyünce `/compact` veya `/clear` önerisi; bağlamda duran eskimiş dosya okumaları ve en uzun araç çıktıları.
 - **Proje panoları:** `ILERLEME.md`'den faz durumu ve git dalı; commit'te zil, push'ta roket, faz bitince kutlama.
 - **Ofis Gazetesi:** her gün 23:00'te o günün özeti, arşiviyle.
 - **Kedi, sohbet, XP ve 20 rozet**, 3 ses paketi (varsayılan olarak yalnızca onay sesi açık).

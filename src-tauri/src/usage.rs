@@ -222,6 +222,15 @@ pub fn report(db: &Db, range: usize, now: i64) -> rusqlite::Result<UsageReport> 
 // ---------- context bin ----------
 
 pub const DEFAULT_WINDOW: i64 = 200_000;
+pub const LARGE_WINDOW: i64 = 1_000_000;
+/// Model families whose context window is 1M tokens.
+const LARGE_MODELS: [&str; 5] = [
+    "claude-fable-5",
+    "claude-mythos-5",
+    "claude-opus-5",
+    "claude-sonnet-5",
+    "claude-haiku-5",
+];
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -235,7 +244,8 @@ pub struct ContextFill {
 }
 
 /// Context window per model from the `ctx_windows` setting (JSON object, model → tokens).
-/// Exact model name first, then the longest configured prefix; otherwise 200k.
+/// Exact model name first, then the longest configured prefix; otherwise the
+/// built-in size of the model family (1M for Claude 5, 200k for the rest).
 pub fn window_for(model: &str, table: &HashMap<String, i64>) -> i64 {
     if let Some(&w) = table.get(model) {
         return w;
@@ -245,7 +255,13 @@ pub fn window_for(model: &str, table: &HashMap<String, i64>) -> i64 {
         .filter(|(k, _)| !k.is_empty() && model.starts_with(k.as_str()))
         .max_by_key(|(k, _)| k.len())
         .map(|(_, &w)| w)
-        .unwrap_or(DEFAULT_WINDOW)
+        .unwrap_or_else(|| {
+            if LARGE_MODELS.iter().any(|m| model.starts_with(m)) {
+                LARGE_WINDOW
+            } else {
+                DEFAULT_WINDOW
+            }
+        })
 }
 
 pub fn windows_table(db: &Db) -> HashMap<String, i64> {
@@ -264,7 +280,11 @@ pub fn context_fill(db: &Db, session_ids: &[String]) -> rusqlite::Result<Vec<Con
         if let Some((model, used, ts)) = db.last_main_usage(id)? {
             out.push(ContextFill {
                 session_id: id.clone(),
-                window: window_for(&model, &table),
+                // more tokens than the window holds: the session runs with the large window
+                window: match window_for(&model, &table) {
+                    w if used > w => w.max(LARGE_WINDOW),
+                    w => w,
+                },
                 model,
                 used,
                 ts,
@@ -349,6 +369,9 @@ mod tests {
         assert_eq!(window_for("claude-opus-5-5", &t), 500_000);
         assert_eq!(window_for("claude-opus-4", &t), 1_000_000);
         assert_eq!(window_for("unknown", &t), DEFAULT_WINDOW);
+        let none = HashMap::new();
+        assert_eq!(window_for("claude-opus-5-6", &none), LARGE_WINDOW);
+        assert_eq!(window_for("claude-haiku-4-5", &none), DEFAULT_WINDOW);
     }
 
     #[test]

@@ -321,6 +321,19 @@ impl Db {
             .unwrap_or(0) as u64
     }
 
+    /// Main transcript file of a session (the longest one if it was seen in several folders).
+    pub fn transcript_path(&self, session_id: &str) -> rusqlite::Result<Option<String>> {
+        let name = format!("{session_id}.jsonl");
+        self.conn
+            .query_row(
+                "SELECT path FROM file_offsets WHERE substr(path, -length(?1)) = ?1
+                 ORDER BY offset DESC LIMIT 1",
+                [name],
+                |r| r.get(0),
+            )
+            .optional()
+    }
+
     pub fn set_offset(&self, path: &str, off: u64) -> rusqlite::Result<()> {
         self.conn.execute(
             "INSERT INTO file_offsets(path,offset) VALUES(?1,?2) ON CONFLICT(path) DO UPDATE SET offset=excluded.offset",

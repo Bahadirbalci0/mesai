@@ -268,8 +268,8 @@ export function UsageSettings() {
     <>
       <h3>Bağlam penceresi (çöp kutusu)</h3>
       <p className="muted">
-        Model → token. Tam ad ya da önek (ör. <code>claude-opus</code>). Listede olmayan model 200k
-        sayılır.
+        Model → token. Tam ad ya da önek (ör. <code>claude-opus</code>). Listede olmayan Claude 5
+        modelleri 1M, diğerleri 200k sayılır.
       </p>
       <textarea
         className="mono"

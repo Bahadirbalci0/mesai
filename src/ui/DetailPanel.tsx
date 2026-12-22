@@ -6,6 +6,7 @@ import { useLive } from "../store/live";
 import { type PhaseStatus, useBoards } from "../boards";
 import type { AgentEvent, ProjectRow, SessionRow, TokenRow } from "../types";
 import { Portrait } from "./Portrait";
+import { SavingsHints } from "./SavingsHints";
 import { getPref } from "../prefs";
 
 type SessionDetail = {
@@ -113,6 +114,7 @@ function CharDetail({ id }: { id: string }) {
           </p>
         </>
       )}
+      <SavingsHints id={id} />
       <Team id={id} history={d?.subagents ?? []} />
       <h3>Son olaylar</h3>
       {!inTauri && <p className="muted">Olay geçmişi yalnızca masaüstü uygulamasında.</p>}

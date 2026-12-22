@@ -72,7 +72,12 @@ export function liveRows(
     .sort((a, b) => order[a.group] - order[b.group] || a.since - b.since);
 }
 
+/** Context fill of a session, after compaction handling (see OfficeScene.binFill). */
+export type ContextFill = { used: number; window: number };
+
 type LiveState = {
+  /** Context fill per session. */
+  contexts: Record<string, ContextFill>;
   rows: LiveRow[];
   /** Subagent runs per session (§5.7.12 "Ekip"). */
   teams: Record<string, TeamEntry[]>;
@@ -87,6 +92,7 @@ type LiveState = {
 
 export const useLive = create<LiveState>((set) => ({
   rows: [],
+  contexts: {},
   teams: {},
   activeSubs: {},
   now: 0,

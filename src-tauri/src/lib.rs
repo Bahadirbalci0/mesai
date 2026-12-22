@@ -19,6 +19,7 @@ pub mod projects;
 pub mod sounds;
 pub mod transcript;
 pub mod usage;
+pub mod waste;
 pub mod watchdog;
 pub mod windows;
 
@@ -181,6 +182,7 @@ pub fn run() {
             commands::room_detail,
             commands::usage_report,
             commands::context_fill,
+            commands::session_waste,
             commands::boards_get,
             commands::gazette_print,
             commands::gazette_get,
