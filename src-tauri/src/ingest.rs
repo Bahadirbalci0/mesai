@@ -74,6 +74,10 @@ impl Ingestor {
         lines: &[String],
         event_cutoff: i64,
     ) -> rusqlite::Result<Vec<AgentEvent>> {
+        if !self.db.conn.is_autocommit() {
+            // a COMMIT that failed earlier would otherwise block every later batch
+            let _ = self.db.conn.execute_batch("ROLLBACK");
+        }
         self.db.conn.execute_batch("BEGIN")?;
         let res = self.ingest_lines_inner(file_key, ctx, lines, event_cutoff);
         self.db

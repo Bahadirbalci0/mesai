@@ -121,8 +121,14 @@ pub fn repair_if_corrupt(path: &Path) -> Option<std::path::PathBuf> {
         if ok == "ok" {
             return None;
         }
-        // fold the WAL into the main file before copying out of it
-        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        // fold the WAL into the main file before copying out of it; busy = another program is
+        // using the file, and swapping it then would lose its writes (retried at the next start)
+        let _ = conn.busy_timeout(std::time::Duration::from_secs(2));
+        let busy: rusqlite::Result<i64> =
+            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0));
+        if busy == Ok(1) {
+            return None;
+        }
     }
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
     let fresh = path.with_extension(format!("db.onarim-{stamp}"));
@@ -141,11 +147,23 @@ pub fn repair_if_corrupt(path: &Path) -> Option<std::path::PathBuf> {
         let _ = conn.execute("DELETE FROM main.file_offsets", []);
         let _ = conn.execute_batch("DETACH DATABASE old;");
     }
-    for ext in ["db-wal", "db-shm"] {
-        let _ = std::fs::remove_file(path.with_extension(ext));
+    if std::fs::rename(path, &bad).is_err() {
+        let _ = std::fs::remove_file(&fresh);
+        return None;
     }
-    std::fs::rename(path, &bad).ok()?;
-    std::fs::rename(&fresh, path).ok()?;
+    // a log that could not be folded in stays with the damaged file: it holds rows and evidence
+    let sidecar = |p: &Path, end: &str| {
+        let mut s = p.as_os_str().to_owned();
+        s.push(end);
+        std::path::PathBuf::from(s)
+    };
+    let _ = std::fs::rename(sidecar(path, "-wal"), sidecar(&bad, "-wal"));
+    let _ = std::fs::remove_file(sidecar(path, "-shm"));
+    if std::fs::rename(&fresh, path).is_err() {
+        let _ = std::fs::rename(&bad, path);
+        let _ = std::fs::rename(sidecar(&bad, "-wal"), sidecar(path, "-wal"));
+        return None;
+    }
     Some(bad)
 }
 
@@ -734,6 +752,25 @@ mod tests {
             *b = 0xA5;
         }
         std::fs::write(&path, bytes).unwrap();
+        // another program is using the file: nothing is swapped or deleted under it
+        let other = Connection::open(&path).unwrap();
+        other
+            .execute_batch(
+                "PRAGMA journal_mode=WAL; INSERT INTO settings VALUES('late','1');
+                 BEGIN; SELECT * FROM settings;",
+            )
+            .unwrap();
+        assert_eq!(repair_if_corrupt(&path), None);
+        assert!(path.with_extension("db-wal").exists());
+        let names = || {
+            std::fs::read_dir(&dir)
+                .unwrap()
+                .map(|f| f.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|n| n.contains("onarim") || n.contains("bozuk"))
+                .count()
+        };
+        assert_eq!(names(), 0);
+        drop(other);
         let bad = repair_if_corrupt(&path).expect("repaired");
         assert!(bad.exists());
         let db = Db::open(&path).unwrap();
@@ -743,6 +780,7 @@ mod tests {
             .unwrap();
         assert_eq!(ok, "ok");
         assert_eq!(db.get_setting("cat_name").as_deref(), Some("Pamuk"));
+        assert_eq!(db.get_setting("late").as_deref(), Some("1"));
         let offsets: i64 = db
             .conn
             .query_row("SELECT COUNT(*) FROM file_offsets", [], |r| r.get(0))
@@ -772,5 +810,104 @@ mod real_copy {
             .query_row("PRAGMA integrity_check", [], |r| r.get(0))
             .unwrap();
         println!("integrity {ok}");
+    }
+}
+
+/// Several processes with several connections each write, checkpoint, reopen and get killed.
+/// `cargo test --lib db::stress -- --ignored --nocapture` (AJAN_STRESS_DIR, AJAN_STRESS_SECS).
+#[cfg(test)]
+mod stress {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn writer(path: std::path::PathBuf, n: u64) {
+        let mut db = Db::open(&path).unwrap();
+        for i in 0i64.. {
+            let _ = db.conn.execute_batch("BEGIN");
+            for k in 0..20 {
+                let _ = db.conn.execute(
+                    "INSERT INTO events(id,ts,source,kind,session_id,project_id,cwd,text)
+                     VALUES(hex(randomblob(16)),?1,'hook','tool_ok','s','p','',hex(randomblob(150)))",
+                    [i * 20 + k],
+                );
+            }
+            let _ = db.conn.execute_batch("COMMIT");
+            let _ = db.put_gazette(&format!("{n}-{}", i % 50), 1, &"x".repeat(3000));
+            if i % 20 == 0 {
+                db.checkpoint();
+                let _ = db.conn.execute(
+                    "DELETE FROM events WHERE rowid IN (SELECT rowid FROM events ORDER BY ts LIMIT 300)",
+                    [],
+                );
+            }
+            if i % 50 == 0 {
+                db = Db::open(&path).unwrap_or(db);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn child() {
+        let path = std::path::PathBuf::from(std::env::var("AJAN_STRESS_DB").unwrap());
+        let ts: Vec<_> = (0..3)
+            .map(|n| {
+                let p = path.clone();
+                std::thread::spawn(move || writer(p, n))
+            })
+            .collect();
+        for t in ts {
+            let _ = t.join();
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn many_writers_survive_kills() {
+        let dir = std::path::PathBuf::from(std::env::var("AJAN_STRESS_DIR").unwrap());
+        let secs = std::env::var("AJAN_STRESS_SECS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(40);
+        let path = dir.join("ajan-ofisi.db");
+        drop(Db::open(&path).unwrap());
+        let spawn = || {
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "db::stress::child", "--ignored"])
+                .env("AJAN_STRESS_DB", &path)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        };
+        let mut kids = [spawn(), spawn()];
+        let (start, mut kills, mut checks) = (Instant::now(), 0, 0);
+        let mut verdict = "ok".to_string();
+        while start.elapsed() < Duration::from_secs(secs) && verdict == "ok" {
+            std::thread::sleep(Duration::from_millis(700));
+            let k = kills % 2;
+            let _ = kids[k].kill();
+            let _ = kids[k].wait();
+            kids[k] = spawn();
+            kills += 1;
+            let c = Connection::open(&path).unwrap();
+            let _ = c.busy_timeout(Duration::from_secs(5));
+            match c.query_row("PRAGMA integrity_check(3)", [], |r| r.get::<_, String>(0)) {
+                Ok(v) => {
+                    checks += 1;
+                    verdict = v;
+                }
+                Err(e) => println!("check skipped: {e}"),
+            }
+        }
+        for k in &mut kids {
+            let _ = k.kill();
+            let _ = k.wait();
+        }
+        println!(
+            "kills {kills}, checks {checks}, after {:?}: {verdict}",
+            start.elapsed()
+        );
+        assert_eq!(verdict, "ok");
     }
 }
