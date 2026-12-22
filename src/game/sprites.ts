@@ -8,7 +8,12 @@ import charsMeta from "../assets/sprites/chars.json";
 import charsUrl from "../assets/sprites/chars.png";
 import { P } from "./palette";
 
-type Meta = { frames: Record<string, [number, number, number, number, number, number]> };
+type Meta = {
+  frames: Record<string, [number, number, number, number, number, number]>;
+  /** chars only: [y, height] of each style's band */
+  bands?: [number, number][] | null;
+};
+const CHARS = charsMeta as unknown as Meta;
 export type Spr = { tex: Texture; px: number; py: number; w: number; h: number };
 
 const frames = new Map<string, Spr>();
@@ -60,7 +65,13 @@ export function put(g: Graphics, name: string, x = 0, y = 0, tint = 0xffffff): S
 
 // ---------- characters: palette swap of the KEY colours ----------
 
-export type Look = { shirt: number; hair: number; pants: number };
+/** `style`: hair cut + accessory (STYLES in tools/sprites/chars.py). */
+export type Look = { shirt: number; hair: number; pants: number; skin: number; style: number };
+
+export const STYLE_COUNT = CHARS.bands?.length ?? 1;
+const lookKey = (l: Look) => `${l.style}|${l.shirt}|${l.hair}|${l.pants}|${l.skin}`;
+/** Atlas name of a frame in one style. */
+const styled = (style: number, name: string) => (style ? `${style}/${name}` : name);
 
 /** Darker partner of each look colour (both from the palette). */
 const DARKER = new Map<number, number>([
@@ -81,6 +92,8 @@ const DARKER = new Map<number, number>([
   [P[23], P[24]], // navy → ink
   [P[22], P[23]], // slate → navy
   [P[14], P[15]], // forest → deepTeal
+  [P[30], P[31]], // skin → skinDark
+  [P[31], P[4]], // skinDark → wood
 ]);
 const darker = (c: number) => DARKER.get(c) ?? c;
 
@@ -91,18 +104,21 @@ const KEY = {
   hairDark: P[10],
   pants: P[18],
   pantsDark: P[17],
+  skin: P[30],
+  skinDark: P[31],
 } as const;
 
 /** Character frame for one look (sheet recoloured once per look, then cached). */
 export function charSprite(look: Look, name: string): Spr | undefined {
-  const key = `${look.shirt}|${look.hair}|${look.pants}`;
+  const key = lookKey(look);
   let sheet = lookSheets.get(key);
   if (!sheet && charsImage) {
+    const [top, height] = CHARS.bands?.[look.style] ?? [0, charsImage.height];
     const cv = document.createElement("canvas");
     cv.width = charsImage.width;
-    cv.height = charsImage.height;
+    cv.height = height;
     const ctx = cv.getContext("2d")!;
-    ctx.drawImage(charsImage, 0, 0);
+    ctx.drawImage(charsImage, 0, -top);
     const img = ctx.getImageData(0, 0, cv.width, cv.height);
     const map = new Map<number, number>([
       [KEY.shirt, look.shirt],
@@ -111,6 +127,8 @@ export function charSprite(look: Look, name: string): Spr | undefined {
       [KEY.hairDark, darker(look.hair)],
       [KEY.pants, look.pants],
       [KEY.pantsDark, darker(look.pants)],
+      [KEY.skin, look.skin],
+      [KEY.skinDark, darker(look.skin)],
     ]);
     const d = img.data;
     for (let i = 0; i < d.length; i += 4) {
@@ -123,7 +141,12 @@ export function charSprite(look: Look, name: string): Spr | undefined {
     }
     ctx.putImageData(img, 0, 0);
     sheet = new Map();
-    cut(Texture.from(cv).source, charsMeta as unknown as Meta, sheet);
+    const own: Meta = { frames: {} };
+    for (const [n, [x, y, ...rest]] of Object.entries(CHARS.frames)) {
+      const [st, base] = n.includes("/") ? n.split("/") : ["0", n];
+      if (Number(st) === look.style) own.frames[base] = [x, y - top, ...rest];
+    }
+    cut(Texture.from(cv).source, own, sheet);
     lookSheets.set(key, sheet);
     lookCanvases.set(key, cv);
   }
@@ -134,8 +157,20 @@ export function charSprite(look: Look, name: string): Spr | undefined {
 export function drawPortrait(ctx: CanvasRenderingContext2D, look: Look) {
   const name = "char_idle_front_0";
   if (!charSprite(look, name)) return;
-  const cv = lookCanvases.get(`${look.shirt}|${look.hair}|${look.pants}`)!;
-  const [x, y, w] = (charsMeta as unknown as Meta).frames[name];
+  const cv = lookCanvases.get(lookKey(look))!;
+  const [x, y, w, , , py] = CHARS.frames[styled(look.style, name)];
+  const top = CHARS.bands?.[look.style]?.[0] ?? 0;
+  const skip = py - 30; // rows above the head (negative: leave them empty)
   ctx.clearRect(0, 0, 16, 16);
-  ctx.drawImage(cv, x, y, w, 16, Math.floor((16 - w) / 2), 1, w, 16);
+  ctx.drawImage(
+    cv,
+    x,
+    y - top + Math.max(0, skip),
+    w,
+    16,
+    Math.floor((16 - w) / 2),
+    Math.max(0, -skip),
+    w,
+    16,
+  );
 }

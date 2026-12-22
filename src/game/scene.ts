@@ -46,7 +46,7 @@ import {
   drawElevator,
   roomPlate,
 } from "./art";
-import { ROOM_H, ROOM_W, STATIONS } from "./room";
+import { ROOM_H, ROOM_PROPS, ROOM_W, STATIONS } from "./room";
 import { binTile } from "./sim";
 import type { Character, CharacterSim, LobbyWorld } from "./sim";
 
@@ -285,7 +285,7 @@ export class OfficeScene {
     this.plaques.clear();
     for (const r of this.placed) {
       const tint = this.roomColor.get(r.id) ?? hashColor(r.id, ROOM_COLORS);
-      const shell = drawRoomShell(r.ox, r.oy);
+      const shell = drawRoomShell(r.ox, r.oy, r.id);
       shell.label = `room:${r.id}`;
       this.floorLayer.addChild(shell);
       for (const s of STATIONS) {
@@ -295,6 +295,22 @@ export class OfficeScene {
         this.objectLayer.addChild(g);
         this.stationViews.set(`${r.id}:${s.id}`, { g, s, r, frame: 0 });
       }
+      for (const { name, x, y } of ROOM_PROPS) {
+        const [g] = drawDecor([{ name, x: r.ox + x, y: r.oy + y }]);
+        g.zIndex = footprintDepth(r.ox + x, r.oy + y, 1, 1);
+        this.objectLayer.addChild(g);
+      }
+      // a chair at every desk: the sitter (depth + 50) goes between the seat and the back
+      for (const { access } of DESK_STATIONS)
+        for (const [name, dz] of [
+          ["chair_seat", 20],
+          ["chair_back", 60],
+        ] as const) {
+          const [x, y] = [r.ox + access.x, r.oy + access.y];
+          const [g] = drawDecor([{ name, x, y }]);
+          g.zIndex = (x + y) * 100 + dz;
+          this.objectLayer.addChild(g);
+        }
       this.overlayLayer.addChild(roomPlate(r.name, r.ox, r.oy, tint));
     }
     this.syncChars(this.clock());

@@ -3,12 +3,15 @@
 import { C, hashColor } from "./palette";
 import type { Anim } from "./sim";
 
-import type { Look } from "./sprites";
+import { type Look, STYLE_COUNT } from "./sprites";
 export type { Look };
 
 const SHIRTS = [C.blue, C.green, C.rust, C.plum, C.orange, C.deepTeal, C.pink, C.amber, C.sky];
 const HAIRS = [C.woodDark, C.outline, C.ink, C.amber, C.wood, C.rust, C.yellow];
 const PANTS = [C.navy, C.slate, C.ink, C.woodDark, C.forest];
+
+const SKINS = [C.skin, C.skin, C.skinDark, C.tan];
+const STYLES = Array.from({ length: STYLE_COUNT }, (_, i) => i);
 
 /** Stable per-session look (§5.4): several sessions in one room look different. */
 export function lookFor(sessionId: string): Look {
@@ -16,6 +19,8 @@ export function lookFor(sessionId: string): Look {
     shirt: hashColor(sessionId, SHIRTS),
     hair: hashColor(`h:${sessionId}`, HAIRS),
     pants: hashColor(`p:${sessionId}`, PANTS),
+    skin: hashColor(`t:${sessionId}`, SKINS),
+    style: hashColor(`c:${sessionId}`, STYLES),
   };
 }
 

@@ -5,36 +5,67 @@ T = 16
 ROOM_W, ROOM_H, WALL = 14, 10, 48  # keep in step with src/game/room.ts
 
 
-def room_shell():
+# one look per project: rug (base, border, motif) and wainscot (lit, shaded, seam, rail)
+THEMES = (
+    dict(rug=("navy", "steel", "slate"), wain=("steel", "slate", "slate", "white")),
+    dict(rug=("forest", "greenDark", "green"), wain=("greenDark", "forest", "forest", "sand")),
+    dict(rug=("wine", "rose", "plum"), wain=("plum", "outline", "outline", "rose")),
+    dict(rug=("rust", "amber", "sand"), wain=("wood", "woodDark", "woodDark", "sand")),
+)
+
+
+def room_shell(theme=0):
+    th = THEMES[theme]
     W = (ROOM_W + ROOM_H) * T + 4
     H = (ROOM_W + ROOM_H) * T // 2 + WALL + 4
     k = Canvas(W, H, ROOM_H * T + 2, WALL + 2)
-    # wooden plank floor: planks run along x, two tones, seams every tile
-    for x in range(ROOM_W):
-        for y in range(ROOM_H):
-            X, Y = x * T, y * T
-            base = "sand" if (y + (x // 3)) % 2 == 0 else "tan"
-            k.poly([k.P(X, Y), k.P(X + T, Y), k.P(X + T, Y + T), k.P(X, Y + T)], c(base))
-            # plank seam along x at mid tile + end joint
-            k.line([k.P(X, Y + 8), k.P(X + T, Y + 8)], c("tan" if base == "sand" else "wood"))
-            if (x + y) % 3 == 0:
-                k.line([k.P(X + 6, Y), k.P(X + 6, Y + 8)], c("wood"))
-    # rug under the four desks (desks at x 4/8, y 4/7)
-    k.poly([k.P(3 * T, 3 * T + 8), k.P(10 * T, 3 * T + 8), k.P(10 * T, 9 * T + 8), k.P(3 * T, 9 * T + 8)], c("navy"))
-    k.line([k.P(3 * T + 8, 4 * T), k.P(9 * T + 8, 4 * T), k.P(9 * T + 8, 9 * T), k.P(3 * T + 8, 9 * T), k.P(3 * T + 8, 4 * T)], c("slate"))
-    # left back wall (x = 0), lit: plaster + wainscot
-    for (y0, y1) in ((0, ROOM_H * T),):
-        k.poly([k.P(0, y0, WALL), k.P(0, y1, WALL), k.P(0, y1, 0), k.P(0, y0, 0)], c("silver"))
-        k.poly([k.P(0, y0, 16), k.P(0, y1, 16), k.P(0, y1, 0), k.P(0, y0, 0)], c("steel"))
-        k.line([k.P(0, y0, 16), k.P(0, y1, 16)], c("white"))
-        for yy in range(8, y1, 8):
-            k.line([k.P(0, yy, 1), k.P(0, yy, 14)], c("slate"))
-    # right back wall (y = 0), in shade
-    k.poly([k.P(0, 0, WALL), k.P(ROOM_W * T, 0, WALL), k.P(ROOM_W * T, 0, 0), k.P(0, 0, 0)], c("steel"))
-    k.poly([k.P(0, 0, 16), k.P(ROOM_W * T, 0, 16), k.P(ROOM_W * T, 0, 0), k.P(0, 0, 0)], c("slate"))
-    k.line([k.P(0, 0, 16), k.P(ROOM_W * T, 0, 16)], c("silver"))
-    for xx in range(8, ROOM_W * T, 8):
-        k.line([k.P(xx, 0, 1), k.P(xx, 0, 14)], c("navy"))
+    # calm plank floor: one tone, half-tile planks along x with staggered joints, a few darker planks
+    w, h = ROOM_W * T, ROOM_H * T
+    k.poly([k.P(0, 0), k.P(w, 0), k.P(w, h), k.P(0, h)], c("sand"))
+    for r in range(ROOM_H * 2):
+        Y = r * 8
+        joints = list(range((r * 29) % 56 - 56, w, 56))
+        for n, X in enumerate(joints):
+            x0, x1 = max(0, X), min(w, X + 56)
+            if (r * 5 + n * 3) % 7 == 0 and x1 > x0:
+                k.poly([k.P(x0, Y), k.P(x1, Y), k.P(x1, Y + 8), k.P(x0, Y + 8)], c("tan"))
+        k.line([k.P(0, Y), k.P(w, Y)], c("tan"))
+        for X in joints:
+            if 0 < X < w:
+                k.line([k.P(X, Y), k.P(X, Y + 8)], c("wood"))
+    # shade where the floor meets the walls
+    k.poly([k.P(0, 0), k.P(w, 0), k.P(w, 5), k.P(5, 5), k.P(5, h), k.P(0, h)], c("tan"))
+    # rug under the four desks (desks at x 4/8, y 4/7): border, inner line, diamonds
+    base, border, motif = th["rug"]
+
+    def ring(m, col, fill=False):
+        q = [k.P(3 * T + m, 3 * T + 8 + m), k.P(10 * T - m, 3 * T + 8 + m), k.P(10 * T - m, 9 * T + 8 - m), k.P(3 * T + m, 9 * T + 8 - m)]
+        k.poly(q, c(col)) if fill else k.line(q + [q[0]], c(col))
+
+    ring(0, border, True)
+    ring(4, base, True)
+    ring(8, motif)
+    for X in range(3 * T + 16, 10 * T - 8, 16):
+        for Y in range(3 * T + 24, 9 * T, 16):
+            if ((X + Y) // 16) % 2 == 0:
+                p = k.P(X, Y)
+                k.rect(p[0] - 1, p[1], 3, 1, c(motif))
+                k.px(p[0], p[1] - 1, c(motif))
+                k.px(p[0], p[1] + 1, c(motif))
+    for Y in range(3 * T + 10, 9 * T + 8, 4):  # fringe on the two short ends
+        for X in (3 * T - 2, 10 * T + 1):
+            k.px(*k.P(X, Y), c("white"))
+    lit, shaded, seam, rail = th["wain"]
+    # left back wall (x = 0), lit: plaster + wainscot; right back wall (y = 0) in shade
+    for side, n, plaster, panel, top in ((0, h, "silver", lit, rail), (1, w, "steel", shaded, lit)):
+        at = (lambda u, z: k.P(0, u, z)) if side == 0 else (lambda u, z: k.P(u, 0, z))
+        k.poly([at(0, WALL), at(n, WALL), at(n, 0), at(0, 0)], c(plaster))
+        k.poly([at(0, 16), at(n, 16), at(n, 0), at(0, 0)], c(panel))
+        for u in range(8, n, 8):
+            k.line([at(u, 3), at(u, 14)], c(seam if side == 0 else "ink"))
+        k.line([at(0, 16), at(n, 16)], c(top))
+        k.line([at(0, 1), at(n, 1)], c("outline"))  # skirting
+        k.line([at(0, WALL - 3), at(n, WALL - 3)], c("white" if side == 0 else "silver"))  # crown moulding
     # window above the telescope (x 1..2): frame, sky, sill
     x0, x1, z0, z1 = T + 1, 2 * T + 15, 20, 44
     k.poly([k.P(x0, 0, z1), k.P(x1, 0, z1), k.P(x1, 0, z0), k.P(x0, 0, z0)], c("white"))
@@ -81,38 +112,76 @@ def tile(kind):
     q = [k.P(0, 0), k.P(T, 0), k.P(T, T), k.P(0, T)]
     if kind == "corridor":
         k.poly(q, c("slate"))
-        k.line([k.P(0, 0), k.P(T, 0)], c("steel"))
-        k.line([k.P(0, 0), k.P(0, T)], c("steel"))
-        k.px(*k.P(8, 8), c("steel"))
-    elif kind == "lobby":
-        k.poly(q, c("deepTeal"))
-        k.line([k.P(0, 0), k.P(T, 0)], c("forest"))
-        k.line([k.P(0, 0), k.P(0, T)], c("forest"))
-    elif kind == "lobby2":
-        k.poly(q, c("deepTeal"))
-        k.line([k.P(0, 0), k.P(T, 0)], c("forest"))
-        k.line([k.P(0, 0), k.P(0, T)], c("forest"))
-        k.px(*k.P(8, 8), c("greenDark"))
+        k.line([k.P(0, 0), k.P(T, 0)], c("navy"))
+        k.line([k.P(0, 0), k.P(0, T)], c("navy"))
+    else:
+        k.poly(q, c("forest"))
+        if kind == "lobby2":  # small woven diamond on every other tile
+            k.poly([k.P(5, 5), k.P(11, 5), k.P(11, 11), k.P(5, 11)], c("greenDark"))
+            k.poly([k.P(7, 7), k.P(9, 7), k.P(9, 9), k.P(7, 9)], c("forest"))
+        else:
+            k.px(*k.P(8, 8), c("greenDark"))
+    return k
+
+
+def chair(part):
+    """Office chair on a desk's access tile, facing the desk (-y). Two sprites, because the sitter
+    goes between them: "seat" behind, "back" in front."""
+    k = Canvas(34, 40, 17, 22)
+    if part == "seat":
+        for dx, dy in ((3, 8), (13, 8), (8, 3), (8, 13)):
+            k.line([k.P(8, 8, 1), k.P(dx, dy, 0)], c("ink"))
+        k.box(7, 7, 1, 2, 2, 5, "darkmetal", outline=False)
+        k.box(3, 3, 6, 10, 10, 2, "blue")
+    else:
+        k.box(7, 13, 5, 2, 1, 4, "darkmetal", outline=False)
+        k.box(3, 12, 9, 10, 2, 9, "blue")
+        a, b = k.face_left(5, 14, 9, 0, 6), k.face_left(11, 14, 9, 0, 6)
+        k.line([a, b], c("sky"))
+    return k
+
+
+def floor_lamp():
+    k = Canvas(34, 64, 17, 52)
+    k.box(5, 5, 0, 6, 6, 1, "darkmetal")
+    p = k.P(8, 8, 1)
+    k.rect(p[0], p[1] - 30, 1, 30, c("ink"))
+    for i in range(9):  # shade: a cone, lit on the left
+        r = 3 + i // 2
+        y = p[1] - 38 + i
+        k.rect(p[0] - r, y, r * 2 + 1, 1, c("yellow"))
+        k.rect(p[0] + r // 2, y, r - r // 2 + 1, 1, c("amber"))
+    k.rect(p[0] - 5, p[1] - 30, 11, 1, c("white"))
+    k.outline_silhouette()
+    k.rect(p[0], p[1] - 28, 1, 26, c("steel"))
     return k
 
 
 def plant(big=False):
-    k = Canvas(32, 56, 16, 50)
-    k.box(4, 4, 0, 8, 8, 7, "orange")
-    k.box(4, 4, 7, 8, 8, 1, "darkwood", outline=False)
-    top = k.P(8, 8, 8)
-    # leaf clumps (dark under, light on top-left)
-    clumps = [(-5, -5, 5), (4, -6, 5), (0, -10, 6), (-3, -15, 4), (4, -14, 4)]
+    k = Canvas(48, 64, 24, 54)
+    k.box(4, 4, 0, 8, 8, 7, "white")
+    k.box(3, 3, 7, 10, 10, 2, "white")
+    k.poly([k.P(5, 5, 9), k.P(11, 5, 9), k.P(11, 11, 9), k.P(5, 11, 9)], c("woodDark"))
+    x0, y0 = k.P(8, 8, 9)
+    # arching leaves (tip dx, tip dy, width), back ones first; each has a dark rim and a light rib
+    leaves = [(-3, -17, 3), (5, -16, 3), (-10, -11, 3), (11, -10, 3), (-11, -4, 2), (11, -3, 2), (1, -12, 3)]
     if big:
-        clumps += [(-6, -20, 4), (2, -21, 5), (0, -26, 4)]
-    for dx, dy, r in clumps:
-        cx, cy = top[0] + dx, top[1] + dy
-        for y in range(-r, r + 1):
-            for x in range(-r, r + 1):
-                if x * x + y * y * 1.6 <= r * r:
-                    col = "forest" if y > r // 3 else ("green" if x + y < -1 else "greenDark")
-                    k.px(cx + x, cy + y, c(col))
-    k.outline_silhouette()
+        leaves = [(-2, -30, 3), (6, -27, 3), (-9, -23, 3), (12, -20, 3)] + leaves
+    for n, (tx, ty, wd) in enumerate(leaves):
+        steps = max(abs(tx), abs(ty)) * 2
+        dark = n % 2 == 1 or tx > 6
+        pts = []
+        for i in range(steps + 1):
+            t = i / steps
+            pts.append((t, round(x0 + tx * t * t * 0.5 + tx * t * 0.5), round(y0 + ty * (1 - (1 - t) ** 2))))
+        for grow, col in ((1, "deepTeal"), (0, "greenDark" if dark else "green")):
+            for t, x, y in pts:
+                r = round(wd * (1 - abs(2 * t - 1.2) / 1.2)) if t > 0.3 else 0
+                r = max(0, r)
+                k.rect(x - r - grow, y - (1 if r else 0) - grow, 2 * (r + grow) + 1, (3 if r else 1) + 2 * grow, c(col))
+        for t, x, y in pts:
+            if 0.3 < t < 0.95:
+                k.px(x, y, c("forest" if dark else "greenDark"))
     return k
 
 

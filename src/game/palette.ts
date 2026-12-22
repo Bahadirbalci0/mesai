@@ -33,6 +33,7 @@ export const C = {
   plum: P[27],
   pink: P[28],
   skin: P[30],
+  skinDark: P[31],
 } as const;
 
 /** Stable colour pick from a string (rooms, skills). */

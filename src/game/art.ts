@@ -11,7 +11,7 @@ import {
   textRuns,
 } from "./pixelFont";
 import { HALF_H, HALF_W, TILE_H, WALL_TILES, toScreen } from "./iso";
-import { C } from "./palette";
+import { C, hashColor } from "./palette";
 import { charSprite, type Look, put, spr } from "./sprites";
 import type { Anim, Dir } from "./sim";
 import { ROOM_H, ROOM_W, type Station, type StationKind } from "./room";
@@ -97,11 +97,15 @@ export function drawStation(
   return g;
 }
 
-/** Floor, two back walls, window, clock and poster (one sprite). Drawn beneath all objects. */
-export function drawRoomShell(ox: number, oy: number): Graphics {
+const ROOM_THEMES = [0, 1, 2, 3];
+
+/** Floor, two back walls, window, clock and poster (one sprite). Drawn beneath all objects.
+ *  Rug and wainscot colours are stable per project. */
+export function drawRoomShell(ox: number, oy: number, id = ""): Graphics {
   const g = new Graphics();
   const p = toScreen(ox, oy);
-  put(g, "room_shell", p.x, p.y);
+  const theme = hashColor(id, ROOM_THEMES);
+  put(g, theme ? `room_shell_${theme}` : "room_shell", p.x, p.y);
   return g;
 }
 

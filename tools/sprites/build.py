@@ -27,18 +27,20 @@ def cropped(im, pivot):
 
 
 def collect():
-    main, figs = {}, {}
+    main, figs = {}, []
     for kind, (fn, n) in furniture.STATIONS.items():
         for f in range(n):
             k = fn(f) if fn.__code__.co_argcount else fn()
             main[f"st_{kind}_{f}"] = k.crop()
-    main["room_shell"] = rooms.room_shell().crop()
+    for i in range(len(rooms.THEMES)):
+        main["room_shell" + (f"_{i}" if i else "")] = rooms.room_shell(i).crop()
     for t in ("corridor", "lobby", "lobby2"):
         main[f"tile_{t}"] = rooms.tile(t).crop()
     decor = {
         "plant": rooms.plant(), "plant_big": rooms.plant(True), "sofa": rooms.sofa(), "reception": rooms.reception(),
         "water_cooler_0": rooms.water_cooler(0), "water_cooler_1": rooms.water_cooler(1), "news_stand": rooms.news_stand(),
         "trophy_case": rooms.trophy_case(), "basket": rooms.basket(),
+        "chair_seat": rooms.chair("seat"), "chair_back": rooms.chair("back"), "floor_lamp": rooms.floor_lamp(),
         "elevator_0": rooms.elevator(0), "elevator_1": rooms.elevator(1),
     }
     for k, v in decor.items():
@@ -52,8 +54,8 @@ def collect():
         main[k] = cropped(im, pv[k.split("_")[0]])
     for p in sorted((Path(__file__).parent / "src/blender").glob("*.png")):
         main[f"bl_{p.stem}"] = cropped(Image.open(p).convert("RGBA"), (32, 41))
-    for k, im in chars.all_frames().items():
-        figs[k] = cropped(im, (chars.FX, chars.FY))
+    for i, style in enumerate(chars.STYLES):
+        figs.append({k: cropped(im, (chars.FX, chars.FY)) for k, im in chars.all_frames(style).items()})
     return main, figs
 
 
@@ -77,15 +79,29 @@ def pack(frames, width):
     return sheet, meta
 
 
+def pack_styles(styles, width):
+    """One band of the sheet per character style, so the game recolours only the band it needs.
+    Frames of style n > 0 are named "<n>/<frame>"; bands = [[y, height], …]."""
+    packed = [pack(fr, width) for fr in styles]
+    sheet = Image.new("RGBA", (width, sum(s.height + 1 for s, _ in packed)), (0, 0, 0, 0))
+    meta, bands, y = {}, [], 0
+    for n, (s, m) in enumerate(packed):
+        sheet.alpha_composite(s, (0, y))
+        for k, (fx, fy, *rest) in m.items():
+            meta[f"{n}/{k}" if n else k] = [fx, fy + y, *rest]
+        bands.append([y, s.height])
+        y += s.height + 1
+    return (sheet, meta), bands
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     m, f = collect()
-    for name, frames, w in (("atlas", m, 1024), ("chars", f, 512)):
-        sheet, meta = pack(frames, w)
+    for name, (sheet, meta), bands in (("atlas", pack(m, 1024), None), ("chars", *pack_styles(f, 512))):
         bad = check_palette(sheet)
         assert not bad, f"{name}: palet dışı renk {bad}"
         sheet.save(OUT / f"{name}.png", optimize=True)
-        (OUT / f"{name}.json").write_text(json.dumps({"frames": meta, "keys": chars.KEYS if name == "chars" else None}, separators=(",", ":")))
+        (OUT / f"{name}.json").write_text(json.dumps({"frames": meta, "keys": chars.KEYS if bands else None, "bands": bands}, separators=(",", ":")))
         print(name, sheet.size, len(meta), "kare")
     bd = OUT / "badges"
     bd.mkdir(exist_ok=True)

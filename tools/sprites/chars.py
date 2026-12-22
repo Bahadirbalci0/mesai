@@ -1,5 +1,5 @@
-"""Character sprite frames (§5.4 → Faz 10). Shirt / hair / trousers use KEY colours that the
-game swaps per session (palette → palette), skin and the rest are fixed.
+"""Character sprite frames (§5.4 → Faz 10). Shirt / hair / trousers / skin use KEY colours that the
+game swaps per session (palette → palette). Each figure comes in STYLES: hair cut + an accessory.
 
 Frame canvas 24×38, feet centre at (12, 35). Drawn facing right; the game mirrors for left.
 `back`: seen from behind (NE / NW)."""
@@ -9,7 +9,9 @@ from lib import c
 
 KEYS = {  # key colour → role (the game replaces these)
     "hot": "shirt", "wine": "shirtDark", "yellow": "hair", "amber": "hairDark", "cyan": "pants", "sky": "pantsDark",
+    "skin": "skin", "skinDark": "skinDark",
 }
+STYLES = ("short", "long", "bun", "curly", "beard", "cap")
 W, H, FX, FY = 24, 38, 12, 35
 
 FRAMES = {
@@ -41,7 +43,110 @@ class Fig:
         self.im = out
 
 
-def big(anim, i, back):
+def head_big(f, x, y, style, back):
+    """Head (8×8 at x, y) with one of the STYLES; `y` is the forehead row."""
+    f.r(x, y, 8, 7, "skin")
+    f.r(x + 1, y + 7, 6, 1, "skin")  # rounded chin
+    f.r(x + 6, y + 1, 2, 6, "skinDark")
+    f.r(x + 5, y + 7, 2, 1, "skinDark")
+    if back:
+        f.r(x - 1, y + 3, 1, 2, "skin")  # ears
+        f.r(x + 8, y + 3, 1, 2, "skinDark")
+        f.r(x, y, 8, 5, "yellow")
+        f.r(x + 1, y - 1, 6, 1, "yellow")
+        f.r(x + 6, y, 2, 5, "amber")
+        f.r(x + 1, y + 5, 6, 1, "amber")  # hairline above the nape
+        f.r(x + 3, y + 1, 2, 1, "amber")  # crown whorl
+    else:
+        f.r(x + 1, y - 1, 6, 1, "yellow")
+        f.r(x, y, 8, 2, "yellow")
+        f.r(x + 6, y, 2, 1, "amber")
+        f.r(x, y + 2, 2, 2, "yellow")  # sideburn
+        f.r(x + 1, y + 4, 1, 1, "skinDark")  # ear
+        f.r(x + 4, y + 3, 1, 2, "ink")  # eyes (3/4 view to the right)
+        f.r(x + 7, y + 3, 1, 2, "ink")
+        f.r(x + 5, y + 6, 2, 1, "wood")  # mouth
+    if style == "short":
+        if not back:
+            f.r(x + 3, y + 2, 2, 1, "yellow")  # fringe
+    elif style == "long":
+        f.r(x - 1, y + 1, 2, 9, "yellow")
+        f.r(x - 1, y + 9, 2, 1, "amber")
+        if back:
+            f.r(x, y + 1, 8, 9, "yellow")
+            f.r(x + 6, y + 1, 3, 9, "amber")
+            f.r(x + 2, y + 4, 1, 6, "amber")
+        else:
+            f.r(x + 1, y + 2, 2, 2, "yellow")
+    elif style == "bun":
+        f.r(x + 1, y - 4, 4, 3, "yellow")
+        f.r(x + 4, y - 4, 1, 3, "amber")
+        f.r(x + 1, y - 2, 4, 1, "amber")
+        if not back:
+            f.r(x + 2, y + 2, 1, 1, "yellow")
+    elif style == "curly":
+        for dx, dy in ((0, -2), (3, -3), (6, -2), (-1, 0), (8, 0), (-1, 3)):
+            f.r(x + dx, y + dy, 2 if dx < 8 else 1, 2, "yellow")
+        for dx, dy in ((2, -1), (5, -2), (7, 0), (0, 2), (4, 0)):
+            f.r(x + dx, y + dy, 1, 1, "amber")
+        if back:
+            f.r(x + 7, y + 3, 2, 2, "amber")
+    elif style == "beard":
+        if not back:
+            f.r(x + 1, y + 5, 7, 2, "yellow")
+            f.r(x + 2, y + 7, 5, 1, "amber")
+            f.r(x + 5, y + 6, 2, 1, "skinDark")
+            # glasses
+            f.r(x + 3, y + 2, 5, 1, "outline")
+            f.r(x + 3, y + 3, 1, 2, "white")
+            f.r(x + 6, y + 3, 1, 2, "white")
+    elif style == "cap":
+        f.r(x, y - 1, 8, 3, "hot")
+        f.r(x + 1, y - 2, 6, 1, "hot")
+        f.r(x + 6, y - 1, 2, 3, "wine")
+        if back:
+            f.r(x + 2, y + 1, 4, 1, "wine")  # strap
+        else:
+            f.r(x + 5, y + 1, 6, 1, "wine")  # peak
+
+
+def head_small(f, x, y, style, back):
+    """Subagent head (6×6)."""
+    f.r(x, y, 6, 6, "skin")
+    f.r(x + 4, y + 1, 2, 5, "skinDark")
+    if back:
+        f.r(x - 1, y + 2, 1, 1, "skin")
+        f.r(x + 6, y + 2, 1, 1, "skinDark")
+        f.r(x, y - 1, 6, 5, "yellow")
+        f.r(x + 4, y, 2, 4, "amber")
+    else:
+        f.r(x, y - 1, 6, 2, "yellow")
+        f.r(x, y + 1, 1, 2, "yellow")
+        f.r(x + 3, y + 2, 1, 2, "ink")
+        f.r(x + 5, y + 2, 1, 2, "ink")
+    if style == "long":
+        f.r(x - 1, y, 1, 7, "yellow")
+        if back:
+            f.r(x, y + 3, 6, 4, "yellow")
+            f.r(x + 4, y + 3, 2, 4, "amber")
+    elif style == "bun":
+        f.r(x + 1, y - 3, 3, 2, "yellow")
+        f.r(x + 3, y - 3, 1, 2, "amber")
+    elif style == "curly":
+        for dx, dy in ((0, -2), (3, -2), (-1, 0), (6, 0)):
+            f.r(x + dx, y + dy, 2 if dx < 6 else 1, 2, "yellow")
+        f.r(x + 2, y - 1, 1, 1, "amber")
+    elif style == "beard" and not back:
+        f.r(x + 1, y + 4, 5, 2, "yellow")
+        f.r(x + 4, y + 4, 1, 1, "skinDark")
+    elif style == "cap":
+        f.r(x, y - 2, 6, 3, "hot")
+        f.r(x + 4, y - 2, 2, 3, "wine")
+        if not back:
+            f.r(x + 4, y, 4, 1, "wine")
+
+
+def big(anim, i, back, style="short"):
     f = Fig()
     sitting = anim in ("sit", "sit_type")
     bob = -1 if anim == "walk" and i % 2 == 1 else 0
@@ -66,6 +171,15 @@ def big(anim, i, back):
     # --- torso (shirt), shade on the right
     f.r(-5 + s, -18 + y0, 10, 9, "hot")
     f.r(3 + s, -18 + y0, 2, 9, "wine")
+    if style == "curly" and not back:  # stripe across the chest
+        f.r(-5 + s, -14 + y0, 8, 1, "white")
+        f.r(3 + s, -14 + y0, 2, 1, "silver")
+    elif style == "beard" and not back:  # tie
+        f.r(1 + s, -16 + y0, 1, 5, "ink")
+    elif style == "bun" and not back:  # lanyard with a badge
+        f.r(0 + s, -16 + y0, 1, 2, "white")
+        f.r(-1 + s, -14 + y0, 3, 2, "white")
+        f.r(0 + s, -13 + y0, 1, 1, "blue")
     f.r(-5 + s, -10 + y0, 10, 1, "wine")  # belt line / hem
     if not back:
         f.r(0 + s, -18 + y0, 2, 2, "skin")  # collar opening
@@ -73,26 +187,7 @@ def big(anim, i, back):
         f.r(-3 + s, -18 + y0, 6, 1, "wine")  # collar seen from behind
     # --- head
     hy = -26 + y0
-    f.r(-4 + s, hy, 8, 8, "skin")
-    f.r(2 + s, hy + 1, 2, 7, "skinDark")
-    if back:
-        # hair down to the nape, ears at the sides, a crown whorl: reads as a head, not a block
-        f.r(-4 + s, hy - 1, 8, 7, "yellow")
-        f.r(2 + s, hy, 2, 6, "amber")
-        f.r(-1 + s, hy + 1, 2, 1, "amber")
-        f.r(0 + s, hy + 2, 1, 1, "amber")
-        f.r(-3 + s, hy + 6, 6, 2, "skin")  # nape
-        f.r(1 + s, hy + 6, 2, 2, "skinDark")
-        f.r(-5 + s, hy + 3, 1, 2, "skin")  # ears, one pixel outside the hair
-        f.r(4 + s, hy + 3, 1, 2, "skinDark")
-        f.r(-3 + s, hy + 5, 6, 1, "amber")  # hairline
-    else:
-        f.r(-4 + s, hy - 1, 8, 3, "yellow")
-        f.r(-4 + s, hy + 2, 2, 3, "yellow")  # hair at the back of the head (left)
-        f.r(2 + s, hy - 1, 2, 2, "amber")
-        f.r(1 + s, hy + 4, 1, 1, "ink")  # eyes (3/4 view to the right)
-        f.r(3 + s, hy + 4, 1, 1, "ink")
-        f.r(2 + s, hy + 6, 2, 1, "skinDark")  # mouth
+    head_big(f, -4 + s, hy, style, back)
     # --- arms
     def arm_down(x, swing=0):
         f.r(x + s, -17 + y0 + swing, 2, 5, "hot")
@@ -169,7 +264,7 @@ def big(anim, i, back):
     return f.im
 
 
-def small(anim, i, back):
+def small(anim, i, back, style="short"):
     """Subagent: its own ~18 px sprite (no fractional scaling)."""
     f = Fig()
     bob = -1 if anim == "walk" and i % 2 == 1 else 0
@@ -182,19 +277,7 @@ def small(anim, i, back):
     f.r(-3 + s, -12 + bob, 7, 6, "hot")
     f.r(2 + s, -12 + bob, 2, 6, "wine")
     hy = -18 + bob
-    f.r(-3 + s, hy, 6, 6, "skin")
-    f.r(1 + s, hy + 1, 2, 5, "skinDark")
-    if back:
-        f.r(-3 + s, hy - 1, 6, 5, "yellow")
-        f.r(1 + s, hy, 2, 4, "amber")
-        f.r(-2 + s, hy + 4, 4, 2, "skin")  # nape
-        f.r(-4 + s, hy + 2, 1, 1, "skin")  # ears
-        f.r(3 + s, hy + 2, 1, 1, "skinDark")
-    else:
-        f.r(-3 + s, hy - 1, 6, 2, "yellow")
-        f.r(-3 + s, hy + 1, 1, 2, "yellow")
-        f.r(1 + s, hy + 3, 1, 1, "ink")
-        f.r(3 + s, hy + 3, 1, 1, "ink")
+    head_small(f, -3 + s, hy, style, back)
     j = i % 2
     if anim in ("raise_hand", "cheer"):
         f.r(-5, -11 + bob, 2, 4, "hot")
@@ -219,19 +302,19 @@ def small(anim, i, back):
     return f.im
 
 
-def all_frames():
+def all_frames(style="short"):
     out = {}
     for anim, n in FRAMES.items():
         for view in ("front", "back"):
             for i in range(n):
-                out[f"char_{anim}_{view}_{i}"] = big(anim, i, view == "back")
-                out[f"sub_{anim}_{view}_{i}"] = small(anim, i, view == "back")
+                out[f"char_{anim}_{view}_{i}"] = big(anim, i, view == "back", style)
+                out[f"sub_{anim}_{view}_{i}"] = small(anim, i, view == "back", style)
     return out
 
 
 if __name__ == "__main__":
     import sys
-    fr = all_frames()
+    fr = all_frames(sys.argv[2] if len(sys.argv) > 2 else "short")
     names = [k for k in fr if k.startswith("char_")]
     cols = 16
     rows = (len(names) + cols - 1) // cols

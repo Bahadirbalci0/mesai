@@ -226,9 +226,15 @@ export function stationFor(
   );
 }
 
+/** Decoration that stands on the floor (its tile is not walkable). */
+export const ROOM_PROPS: readonly { name: string; x: number; y: number }[] = [
+  { name: "plant_big", x: 13, y: 2 },
+  { name: "floor_lamp", x: 13, y: 7 },
+];
+
 /** Tiles occupied by furniture (not walkable). Door and desks' access tiles stay free. */
 export function blockedTiles(): Set<string> {
-  const out = new Set<string>();
+  const out = new Set<string>(ROOM_PROPS.map((p) => `${p.x},${p.y}`));
   for (const s of STATIONS) {
     if (s.kind === "door") continue;
     for (let dx = 0; dx < s.w; dx++)
