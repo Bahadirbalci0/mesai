@@ -3,6 +3,7 @@ name = "mesai"
 version = "0.2.0"
 description = "Mesai - live isometric view of Claude Code sessions"
 authors = ["fatihmbnn", "Bahadirbalci0"]
+license = "MIT"
 edition = "2024"
 default-run = "mesai"
 

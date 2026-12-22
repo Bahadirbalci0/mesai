@@ -6,7 +6,7 @@ Bilgisayarındaki tüm Claude Code oturumlarını izometrik, pixel-art bir ofist
 
 Her şey yerel çalışır: dış servis, hesap veya ücretli API yok.
 
-> [Bahadirbalci0](https://github.com/Bahadirbalci0) tarafından geliştiriliyor. [fatihmbnn/ajan-ofisi](https://github.com/fatihmbnn/ajan-ofisi) üzerine kurulu; temeli için Fatih'e teşekkürler.
+> [Bahadirbalci0](https://github.com/Bahadirbalci0) tarafından geliştiriliyor. [fatihmbnn/ajan-ofisi](https://github.com/fatihmbnn/ajan-ofisi) üzerine kurulu.
 
 ![Mesai: alt ajanlar odada çalışıyor](docs/ekran/demo.gif)
 
@@ -119,3 +119,7 @@ pnpm tauri dev
 **Sessiz geliştirme:** `AJAN_OFISI_QUIET=1 pnpm tauri dev --no-watch` uygulamayı pencere açmadan tepside başlatır.
 
 Belgeler: [proje dokümanı](docs/PROJE_DOKUMANI.md), [ilerleme](docs/ILERLEME.md), [kararlar](docs/KARARLAR.md).
+
+## Lisans ve teşekkür
+
+[MIT](LICENSE). Bu uygulamanın temelini oluşturan [Ajan Ofisi](https://github.com/fatihmbnn/ajan-ofisi)'ni yazan ve üzerine geliştirmeme izin veren [Fatih](https://github.com/fatihmbnn)'e çok teşekkürler.

@@ -8,7 +8,7 @@ A desktop app that shows every Claude Code session on your computer live in an i
 
 Everything runs locally: no external service, account or paid API.
 
-> Developed by [Bahadirbalci0](https://github.com/Bahadirbalci0). Built on [fatihmbnn/ajan-ofisi](https://github.com/fatihmbnn/ajan-ofisi); thanks to Fatih for the foundation.
+> Developed by [Bahadirbalci0](https://github.com/Bahadirbalci0). Built on [fatihmbnn/ajan-ofisi](https://github.com/fatihmbnn/ajan-ofisi).
 
 ![Mesai: subagents working in a room](docs/ekran/demo.gif)
 
@@ -113,3 +113,7 @@ pnpm tauri dev     # development mode
 **Releasing:** run **Actions → Sürüm → Run workflow** on GitHub or push a tag such as `v0.2.0`. The files for all three systems are built and attached to a draft release, which you check and publish by hand.
 
 The project documents are in Turkish: [design](docs/PROJE_DOKUMANI.md), [progress](docs/ILERLEME.md), [decisions](docs/KARARLAR.md).
+
+## License and thanks
+
+[MIT](LICENSE). Many thanks to [Fatih](https://github.com/fatihmbnn), who wrote [Ajan Ofisi](https://github.com/fatihmbnn/ajan-ofisi), the foundation of this app, and let me build on it.
