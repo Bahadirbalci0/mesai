@@ -286,6 +286,14 @@ pub fn categorize(name: &str, input: &Value) -> ToolInfo {
                 .unwrap_or("agent")
                 .to_string(),
         ),
+        // work or a question handed to another session (or a running subagent)
+        "SendMessage" => (
+            ToolCategory::Task,
+            format!(
+                "→ {}",
+                short_text(str_field(input, "to").unwrap_or("?"), 38)
+            ),
+        ),
         "TaskCreate" | "TaskUpdate" | "TodoWrite" => (ToolCategory::Task, name.to_string()),
         _ if name.starts_with("mcp__") => {
             let server = name
@@ -322,6 +330,11 @@ mod tests {
         );
         assert_eq!(c("Grep", json!({"pattern": "x"})), ToolCategory::Search);
         assert_eq!(c("Glob", json!({})), ToolCategory::Search);
+        let sent = categorize("SendMessage", &json!({"to": "backend", "message": "gizli"}));
+        assert_eq!(
+            (sent.category, sent.summary.as_str()),
+            (ToolCategory::Task, "→ backend")
+        );
         assert_eq!(
             c("Write", json!({"file_path": "/x/y.rs"})),
             ToolCategory::Edit

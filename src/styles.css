@@ -224,6 +224,23 @@ canvas {
 .detail {
   width: min(520px, 50vw);
 }
+.detail .give textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: #181425;
+  color: #e8e8f0;
+  border: 1px solid #3a4466;
+  font: inherit;
+}
+.detail .give button,
+.detail .term button {
+  background: #262b44;
+  color: #e8e8f0;
+  border: 1px solid #3a4466;
+  padding: 2px 8px;
+  cursor: pointer;
+  font: inherit;
+}
 .detail .who {
   display: flex;
   gap: 12px;

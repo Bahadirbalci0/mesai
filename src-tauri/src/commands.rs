@@ -193,6 +193,18 @@ pub fn session_waste(
         .transpose()
 }
 
+/// Bring the session's terminal window to the front.
+#[tauri::command(async)]
+pub fn session_terminal(session_id: String) -> crate::terminal::Outcome {
+    crate::terminal::show(&session_id)
+}
+
+/// Name other sessions use to message this one; None when it is closed or has no name.
+#[tauri::command(async)]
+pub fn session_name(session_id: String) -> Option<String> {
+    crate::terminal::open_name(&session_id)
+}
+
 fn pref_key_ok(key: &str) -> bool {
     [
         "ui_", "notify_", "ctx_", "cost_", "gazette_", "wd_", "archive_", "privacy_", "room_",

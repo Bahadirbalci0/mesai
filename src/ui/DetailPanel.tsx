@@ -7,6 +7,8 @@ import { type PhaseStatus, useBoards } from "../boards";
 import type { AgentEvent, ProjectRow, SessionRow, TokenRow } from "../types";
 import { Portrait } from "./Portrait";
 import { SavingsHints } from "./SavingsHints";
+import { Delegate } from "./Delegate";
+import { TerminalButton } from "./TerminalButton";
 import { getPref } from "../prefs";
 
 type SessionDetail = {
@@ -103,6 +105,7 @@ function CharDetail({ id }: { id: string }) {
           {d?.session && <div className="muted">Başlangıç: {clock(d.session.startedAt)}</div>}
         </div>
       </div>
+      <TerminalButton id={id} cwd={d?.session?.cwd ?? ""} />
       <h3>Şu anki iş</h3>
       <p>{row ? `${row.job || "—"} · ${timeAgo(row.since, now)}` : "Oturum ofiste değil"}</p>
       {tok && (
@@ -114,6 +117,7 @@ function CharDetail({ id }: { id: string }) {
           </p>
         </>
       )}
+      <Delegate id={id} />
       <SavingsHints id={id} />
       <Team id={id} history={d?.subagents ?? []} />
       <h3>Son olaylar</h3>

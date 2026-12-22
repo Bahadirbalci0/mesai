@@ -17,6 +17,7 @@ pub mod live;
 pub mod progress;
 pub mod projects;
 pub mod sounds;
+pub mod terminal;
 pub mod transcript;
 pub mod usage;
 pub mod waste;
@@ -183,6 +184,8 @@ pub fn run() {
             commands::usage_report,
             commands::context_fill,
             commands::session_waste,
+            commands::session_terminal,
+            commands::session_name,
             commands::boards_get,
             commands::gazette_print,
             commands::gazette_get,
